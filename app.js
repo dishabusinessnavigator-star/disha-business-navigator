@@ -107,10 +107,11 @@ signupForm.addEventListener("submit", async function (event) {
     email: email,
     password: password,
     options: {
-      data: {
-        full_name: fullName
-      }
-    }
+  emailRedirectTo: "https://dishabusinessnavigator-star.github.io/disha-business-navigator/",
+  data: {
+    full_name: fullName
+  }
+}
   });
 
   if (error) {
