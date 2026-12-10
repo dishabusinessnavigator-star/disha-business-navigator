@@ -1,14 +1,13 @@
 
 /* ============================================
    DISHA BUSINESS NAVIGATOR
-   Complete Supabase Application Script
+   Dashboard, Company Directory and Saved Leads
    ============================================ */
 
 // 1. SUPABASE CONNECTION
 
 const SUPABASE_URL = "https://ihmkinrglikokimtdllq.supabase.co";
 
-// Keep your existing Publishable Key here.
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_62a5r_IK8ptF9VTbMZoHjw_wr51_lzJ";
 
 const WEBSITE_URL =
@@ -17,14 +16,6 @@ const WEBSITE_URL =
 if (!window.supabase) {
   alert("Supabase library could not load. Please refresh the website.");
   throw new Error("Supabase library unavailable.");
-}
-
-if (
-  SUPABASE_PUBLISHABLE_KEY ===
-  "PASTE_YOUR_EXISTING_PUBLISHABLE_KEY_HERE"
-) {
-  alert("Please enter your Supabase Publishable Key in app.js.");
-  throw new Error("Supabase Publishable Key missing.");
 }
 
 const supabaseClient = window.supabase.createClient(
@@ -39,119 +30,98 @@ const supabaseClient = window.supabase.createClient(
   }
 );
 
-// 2. PAGE ELEMENTS
+// 2. HTML ELEMENTS
 
-const authSection = document.getElementById("authSection");
-const appSection = document.getElementById("appSection");
-const logoutBtn = document.getElementById("logoutBtn");
+const el = id => document.getElementById(id);
 
-const loginForm = document.getElementById("loginForm");
-const signupForm = document.getElementById("signupForm");
+const authSection = el("authSection");
+const appSection = el("appSection");
+const logoutBtn = el("logoutBtn");
 
-const loginTab = document.getElementById("loginTab");
-const signupTab = document.getElementById("signupTab");
+const loginForm = el("loginForm");
+const signupForm = el("signupForm");
+const loginTab = el("loginTab");
+const signupTab = el("signupTab");
 
-const loginEmail = document.getElementById("loginEmail");
-const loginPassword = document.getElementById("loginPassword");
+const loginEmail = el("loginEmail");
+const loginPassword = el("loginPassword");
+const signupName = el("signupName");
+const signupEmail = el("signupEmail");
+const signupPassword = el("signupPassword");
 
-const signupName = document.getElementById("signupName");
-const signupEmail = document.getElementById("signupEmail");
-const signupPassword = document.getElementById("signupPassword");
+const resendConfirmationBtn = el("resendConfirmationBtn");
 
-const searchBtn = document.getElementById("searchBtn");
-const companySearch = document.getElementById("companySearch");
-const searchResults = document.getElementById("searchResults");
+const companySearch = el("companySearch");
+const industryFilter = el("industryFilter");
+const cityFilter = el("cityFilter");
+const stateFilter = el("stateFilter");
+const searchBtn = el("searchBtn");
+const clearFiltersBtn = el("clearFiltersBtn");
+const searchResults = el("searchResults");
+const directoryStatus = el("directoryStatus");
 
-if (
-  !authSection || !appSection || !logoutBtn ||
-  !loginForm || !signupForm ||
-  !loginTab || !signupTab
-) {
-  throw new Error(
-    "Required HTML elements are missing. Please check index.html."
-  );
-}
+const savedLeadsResults = el("savedLeadsResults");
+const savedLeadsStatus = el("savedLeadsStatus");
 
-// 3. MESSAGE AREA
+const companyCount = el("companyCount");
+const leadCount = el("leadCount");
+const followupCount = el("followupCount");
+
+const companyDetailModal = el("companyDetailModal");
+const companyDetailContent = el("companyDetailContent");
+
+// 3. MESSAGE DISPLAY
 
 const messageBox = document.createElement("p");
-
 messageBox.id = "appMessage";
+
 messageBox.style.cssText =
   "margin-top:15px;text-align:center;font-size:14px;line-height:1.6;";
 
 const authCard = document.querySelector(".auth-card");
 
-if (authCard) {
-  authCard.appendChild(messageBox);
-}
+if (authCard) authCard.appendChild(messageBox);
 
 function showMessage(message, isError = false) {
   messageBox.textContent = message;
   messageBox.style.color = isError ? "#c62828" : "#087eaf";
 }
 
-// 4. BUTTON LOADING
-
-function setButtonLoading(button, loading, originalText) {
+function setLoading(button, loading, text) {
   if (!button) return;
-
-  button.disabled = loading;
-  button.style.opacity = loading ? "0.65" : "1";
 
   if (loading) {
     button.dataset.originalText = button.textContent;
-    button.textContent = originalText || "Please wait...";
+    button.disabled = true;
+    button.textContent = text || "Please wait...";
   } else {
+    button.disabled = false;
     button.textContent =
-      button.dataset.originalText || originalText || "Submit";
+      button.dataset.originalText || text || "Submit";
   }
 }
 
-// 5. LOGIN AND SIGNUP TABS
+// 4. AUTHENTICATION TABS
 
-loginTab.addEventListener("click", function () {
+loginTab.addEventListener("click", () => {
   loginForm.style.display = "block";
   signupForm.style.display = "none";
-
   loginTab.classList.add("active");
   signupTab.classList.remove("active");
-
   showMessage("");
 });
 
-signupTab.addEventListener("click", function () {
+signupTab.addEventListener("click", () => {
   loginForm.style.display = "none";
   signupForm.style.display = "block";
-
   signupTab.classList.add("active");
   loginTab.classList.remove("active");
-
   showMessage("");
 });
 
-// 6. CREATE RESEND BUTTON IF IT IS MISSING
+// 5. REGISTRATION
 
-let resendConfirmationBtn = document.getElementById(
-  "resendConfirmationBtn"
-);
-
-if (!resendConfirmationBtn) {
-  resendConfirmationBtn = document.createElement("button");
-
-  resendConfirmationBtn.id = "resendConfirmationBtn";
-  resendConfirmationBtn.type = "button";
-  resendConfirmationBtn.textContent = "Resend Confirmation Email";
-
-  resendConfirmationBtn.style.cssText =
-    "width:100%;margin-top:12px;padding:12px;border:1px solid #087eaf;border-radius:8px;background:white;color:#087eaf;font-weight:bold;cursor:pointer;";
-
-  signupForm.appendChild(resendConfirmationBtn);
-}
-
-// 7. ACCOUNT REGISTRATION
-
-signupForm.addEventListener("submit", async function (event) {
+signupForm.addEventListener("submit", async event => {
   event.preventDefault();
 
   const fullName = signupName.value.trim();
@@ -163,177 +133,167 @@ signupForm.addEventListener("submit", async function (event) {
     return;
   }
 
-  if (!email) {
-    showMessage("Please enter your email address.", true);
-    return;
-  }
-
   if (password.length < 8) {
     showMessage("Password must contain at least 8 characters.", true);
     return;
   }
 
-  const submitButton = signupForm.querySelector(
-    'button[type="submit"]'
-  );
+  const button = signupForm.querySelector('[type="submit"]');
 
-  setButtonLoading(submitButton, true, "Creating account...");
+  setLoading(button, true, "Creating account...");
   showMessage("Creating your account...");
 
   try {
     const { data, error } = await supabaseClient.auth.signUp({
-      email: email,
-      password: password,
+      email,
+      password,
       options: {
         emailRedirectTo: WEBSITE_URL,
-        data: {
-          full_name: fullName
-        }
+        data: { full_name: fullName }
       }
     });
 
-    if (error) {
-      showMessage(error.message, true);
-      return;
-    }
+    if (error) throw error;
 
     if (data.session) {
-      showMessage("Your account has been created successfully.");
+      showMessage("Account created successfully.");
+      showDashboard();
     } else {
-      showMessage(
-        "Registration received. Please confirm your email. If the email does not arrive, use Resend Confirmation Email below."
-      );
-
-      // Preserve the email for the resend function.
-      signupEmail.value = email;
       signupPassword.value = "";
+      showMessage(
+        "Registration received. Please check your email for confirmation."
+      );
     }
-
   } catch (error) {
-    showMessage(
-      error.message || "Registration failed. Please try again.",
-      true
-    );
+    showMessage(error.message || "Registration failed.", true);
   } finally {
-    setButtonLoading(submitButton, false);
+    setLoading(button, false);
   }
 });
 
-// 8. RESEND EMAIL CONFIRMATION
+// 6. RESEND CONFIRMATION
 
-resendConfirmationBtn.addEventListener("click", async function () {
-  const email = (
-    signupEmail.value ||
-    loginEmail.value ||
-    ""
-  ).trim().toLowerCase();
+if (resendConfirmationBtn) {
+  resendConfirmationBtn.addEventListener("click", async () => {
+    const email = (
+      signupEmail.value ||
+      loginEmail.value ||
+      ""
+    ).trim().toLowerCase();
 
-  if (!email) {
-    showMessage(
-      "Please enter your registered email address first.",
-      true
-    );
-    return;
-  }
-
-  setButtonLoading(
-    resendConfirmationBtn,
-    true,
-    "Sending confirmation email..."
-  );
-
-  showMessage("Requesting a fresh confirmation email...");
-
-  try {
-    const { error } = await supabaseClient.auth.resend({
-      type: "signup",
-      email: email,
-      options: {
-        emailRedirectTo: WEBSITE_URL
-      }
-    });
-
-    if (error) {
-      showMessage(
-        "Email request failed: " + error.message,
-        true
-      );
+    if (!email) {
+      showMessage("Enter your registered email address first.", true);
       return;
     }
 
-    showMessage(
-      "Confirmation email request accepted. Check your inbox, Spam and Promotions folders."
+    setLoading(
+      resendConfirmationBtn,
+      true,
+      "Sending email..."
     );
 
-  } catch (error) {
-    showMessage(
-      error.message || "Unable to request confirmation email.",
-      true
-    );
-  } finally {
-    setButtonLoading(resendConfirmationBtn, false);
-  }
-});
+    try {
+      const { error } = await supabaseClient.auth.resend({
+        type: "signup",
+        email,
+        options: { emailRedirectTo: WEBSITE_URL }
+      });
 
-// 9. LOGIN
+      if (error) throw error;
 
-loginForm.addEventListener("submit", async function (event) {
+      showMessage("Confirmation email request accepted. Check your inbox and Spam folder.");
+    } catch (error) {
+      showMessage(error.message, true);
+    } finally {
+      setLoading(resendConfirmationBtn, false);
+    }
+  });
+}
+
+// 7. LOGIN
+
+loginForm.addEventListener("submit", async event => {
   event.preventDefault();
 
   const email = loginEmail.value.trim().toLowerCase();
   const password = loginPassword.value;
 
-  if (!email || !password) {
-    showMessage("Please enter your email and password.", true);
-    return;
-  }
+  const button = loginForm.querySelector('[type="submit"]');
 
-  const submitButton = loginForm.querySelector(
-    'button[type="submit"]'
-  );
-
-  setButtonLoading(submitButton, true, "Logging in...");
+  setLoading(button, true, "Logging in...");
   showMessage("Checking your account...");
 
   try {
     const { error } = await supabaseClient.auth.signInWithPassword({
-      email: email,
-      password: password
+      email,
+      password
     });
 
-    if (error) {
-      if (
-        error.message.toLowerCase().includes("email not confirmed")
-      ) {
-        showMessage(
-          "Your email is not confirmed. Enter your email in the Create Account tab and use Resend Confirmation Email.",
-          true
-        );
-      } else {
-        showMessage(error.message, true);
-      }
-
-      return;
-    }
+    if (error) throw error;
 
     showMessage("Login successful.");
-
   } catch (error) {
-    showMessage(
-      error.message || "Login failed. Please try again.",
-      true
-    );
+    showMessage(error.message, true);
   } finally {
-    setButtonLoading(submitButton, false);
+    setLoading(button, false);
   }
 });
 
-// 10. DASHBOARD AND LOGIN SCREEN
+// 8. PAGE NAVIGATION
+
+const views = {
+  dashboard: el("dashboardView"),
+  directory: el("directoryView"),
+  saved: el("savedLeadsView")
+};
+
+const navButtons = {
+  dashboard: el("navDashboard"),
+  directory: el("navDirectory"),
+  saved: el("navSavedLeads")
+};
+
+function showView(viewName) {
+  Object.entries(views).forEach(([name, section]) => {
+    if (section) {
+      section.style.display =
+        name === viewName ? "block" : "none";
+    }
+  });
+
+  Object.entries(navButtons).forEach(([name, button]) => {
+    if (button) {
+      button.classList.toggle("active", name === viewName);
+    }
+  });
+
+  if (viewName === "directory") {
+    loadFilterOptions();
+  }
+
+  if (viewName === "saved") {
+    loadSavedLeads();
+  }
+}
+
+navButtons.dashboard.addEventListener("click", () => showView("dashboard"));
+navButtons.directory.addEventListener("click", () => showView("directory"));
+navButtons.saved.addEventListener("click", () => showView("saved"));
+
+el("goToDirectoryBtn").addEventListener("click", () => showView("directory"));
+el("goToSavedLeadsBtn").addEventListener("click", () => showView("saved"));
+
+el("refreshSavedLeadsBtn").addEventListener("click", loadSavedLeads);
+
+// 9. AUTHENTICATION SCREEN
 
 function showDashboard() {
   authSection.style.display = "none";
   appSection.style.display = "block";
   logoutBtn.style.display = "inline-block";
+
+  showView("dashboard");
+  refreshStatistics();
 }
 
 function showLogin() {
@@ -342,9 +302,7 @@ function showLogin() {
   logoutBtn.style.display = "none";
 }
 
-// 11. AUTHENTICATION STATE
-
-supabaseClient.auth.onAuthStateChange(function (event, session) {
+supabaseClient.auth.onAuthStateChange((event, session) => {
   if (session) {
     showDashboard();
   } else {
@@ -352,144 +310,431 @@ supabaseClient.auth.onAuthStateChange(function (event, session) {
   }
 });
 
-// 12. CHECK EXISTING SESSION
-
 async function checkSession() {
-  try {
-    const { data, error } = await supabaseClient.auth.getSession();
+  const { data, error } = await supabaseClient.auth.getSession();
 
-    if (error) {
-      showMessage(error.message, true);
-      return;
-    }
-
-    if (data.session) {
-      showDashboard();
-    } else {
-      showLogin();
-    }
-
-  } catch (error) {
-    showMessage(
-      error.message || "Unable to check your login session.",
-      true
-    );
+  if (error) {
+    showMessage(error.message, true);
+    return;
   }
+
+  if (data.session) showDashboard();
+  else showLogin();
 }
 
 checkSession();
 
-// 13. LOGOUT
+// 10. LOGOUT
 
-logoutBtn.addEventListener("click", async function () {
+logoutBtn.addEventListener("click", async () => {
   logoutBtn.disabled = true;
 
   try {
     const { error } = await supabaseClient.auth.signOut();
 
-    if (error) {
-      alert("Logout error: " + error.message);
-      return;
-    }
+    if (error) throw error;
 
     loginForm.reset();
     showLogin();
-
   } catch (error) {
-    alert("Logout failed: " + error.message);
+    alert("Logout error: " + error.message);
   } finally {
     logoutBtn.disabled = false;
   }
 });
 
-// 14. COMPANY SEARCH
+// 11. LOAD FILTER OPTIONS
 
-if (searchBtn && companySearch && searchResults) {
-  searchBtn.addEventListener("click", searchCompanies);
+let filterOptionsLoaded = false;
 
-  companySearch.addEventListener("keydown", function (event) {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      searchCompanies();
-    }
-  });
-}
-
-async function searchCompanies() {
-  const keyword = companySearch.value.trim();
-
-  if (keyword.length < 2) {
-    searchResults.textContent =
-      "Please enter at least 2 characters.";
-    return;
-  }
-
-  searchBtn.disabled = true;
-  searchResults.textContent = "Searching companies...";
-
-  // Remove characters that could interfere with the PostgREST filter.
-  const safeKeyword = keyword.replace(/[%,_().]/g, " ").trim();
+async function loadFilterOptions() {
+  if (filterOptionsLoaded) return;
 
   try {
     const { data, error } = await supabaseClient
       .from("india_companies")
-      .select("id, company_name, industry, city, state")
+      .select("industry,city,state")
       .eq("verification_status", "approved")
-      .or(
+      .limit(1000);
+
+    if (error) throw error;
+
+    populateSelect(industryFilter, data, "industry", "All industries");
+    populateSelect(cityFilter, data, "city", "All cities");
+    populateSelect(stateFilter, data, "state", "All states");
+
+    filterOptionsLoaded = true;
+  } catch (error) {
+    directoryStatus.textContent =
+      "Unable to load filters: " + error.message;
+  }
+}
+
+function populateSelect(select, rows, key, firstLabel) {
+  const values = [...new Set(
+    (rows || [])
+      .map(row => row[key])
+      .filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b));
+
+  select.replaceChildren();
+
+  const first = document.createElement("option");
+  first.value = "";
+  first.textContent = firstLabel;
+  select.appendChild(first);
+
+  values.forEach(value => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = value;
+    select.appendChild(option);
+  });
+}
+
+// 12. COMPANY SEARCH
+
+searchBtn.addEventListener("click", searchCompanies);
+
+companySearch.addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    searchCompanies();
+  }
+});
+
+clearFiltersBtn.addEventListener("click", () => {
+  companySearch.value = "";
+  industryFilter.value = "";
+  cityFilter.value = "";
+  stateFilter.value = "";
+
+  searchResults.replaceChildren();
+  directoryStatus.textContent =
+    "Filters cleared. Enter a search or select filters.";
+});
+
+async function searchCompanies() {
+  const keyword = companySearch.value.trim();
+  const industry = industryFilter.value;
+  const city = cityFilter.value;
+  const state = stateFilter.value;
+
+  if (keyword.length < 2 && !industry && !city && !state) {
+    directoryStatus.textContent =
+      "Enter at least 2 characters or select a filter.";
+    return;
+  }
+
+  setLoading(searchBtn, true, "Searching...");
+  directoryStatus.textContent = "Searching approved companies...";
+  searchResults.replaceChildren();
+
+  try {
+    let query = supabaseClient
+      .from("india_companies")
+      .select("*")
+      .eq("verification_status", "approved");
+
+    if (keyword.length >= 2) {
+      const safeKeyword = keyword.replace(/[%,_().]/g, " ").trim();
+
+      query = query.or(
         "company_name.ilike.%" + safeKeyword +
         "%,industry.ilike.%" + safeKeyword +
         "%,city.ilike.%" + safeKeyword +
         "%,state.ilike.%" + safeKeyword + "%"
-      )
-      .limit(20);
+      );
+    }
 
-    if (error) {
-      searchResults.textContent =
-        "Company search error: " + error.message;
+    if (industry) query = query.eq("industry", industry);
+    if (city) query = query.eq("city", city);
+    if (state) query = query.eq("state", state);
+
+    const { data, error } = await query
+      .order("company_name", { ascending: true })
+      .limit(100);
+
+    if (error) throw error;
+
+    companyCount.textContent = data.length;
+
+    if (!data.length) {
+      directoryStatus.textContent = "No matching approved companies found.";
       return;
     }
 
-    searchResults.replaceChildren();
+    directoryStatus.textContent =
+      "Showing " + data.length + " matching companies.";
 
-    if (!data || data.length === 0) {
-      searchResults.textContent =
-        "No approved companies found. The directory may not have any records yet.";
-      return;
-    }
-
-    data.forEach(function (company) {
-      const card = document.createElement("div");
-
-      card.style.cssText =
-        "padding:14px;margin-bottom:10px;border:1px solid #e1e8ef;border-radius:9px;background:white;";
-
-      const name = document.createElement("strong");
-      name.textContent = company.company_name || "Unnamed company";
-
-      const details = document.createElement("p");
-
-      details.style.cssText =
-        "margin-top:6px;color:#627d98;font-size:13px;";
-
-      details.textContent = [
-        company.industry,
-        company.city,
-        company.state
-      ].filter(Boolean).join(" • ");
-
-      card.appendChild(name);
-      card.appendChild(details);
-      searchResults.appendChild(card);
+    data.forEach(company => {
+      searchResults.appendChild(createCompanyCard(company));
     });
-
   } catch (error) {
-    searchResults.textContent =
-      "Search failed: " + error.message;
+    directoryStatus.textContent =
+      "Search error: " + error.message;
   } finally {
-    searchBtn.disabled = false;
+    setLoading(searchBtn, false);
   }
 }
 
-// 15. APPLICATION READY
+// 13. COMPANY CARDS
+
+function createCompanyCard(company, saved = false) {
+  const card = document.createElement("article");
+  card.className = "company-card";
+
+  const name = document.createElement("h4");
+  name.textContent = company.company_name || "Unnamed company";
+
+  const industry = document.createElement("p");
+  industry.textContent =
+    "Industry: " + (company.industry || "Not available");
+
+  const location = document.createElement("p");
+  location.textContent =
+    "Location: " +
+    [company.city, company.state].filter(Boolean).join(", ");
+
+  const status = document.createElement("p");
+  status.textContent =
+    "Status: " + (company.company_status || "Not specified");
+
+  const detailsBtn = document.createElement("button");
+  detailsBtn.textContent = "View Company Details";
+  detailsBtn.addEventListener("click", () => showCompanyDetails(company));
+
+  card.append(name, industry, location, status, detailsBtn);
+
+  if (!saved) {
+    const saveBtn = document.createElement("button");
+    saveBtn.textContent = "Save Lead";
+    saveBtn.style.marginLeft = "8px";
+    saveBtn.style.background = "#0b806b";
+
+    saveBtn.addEventListener("click", () => saveLead(company.id, saveBtn));
+
+    card.appendChild(saveBtn);
+  }
+
+  return card;
+}
+
+// 14. COMPANY DETAIL VIEW
+
+function showCompanyDetails(company) {
+  companyDetailContent.replaceChildren();
+
+  const title = document.createElement("h3");
+  title.id = "companyDetailTitle";
+  title.textContent = company.company_name || "Company details";
+
+  companyDetailContent.appendChild(title);
+
+  const fields = [
+    ["Industry", company.industry],
+    ["CIN", company.cin],
+    ["Registration Number", company.registration_number],
+    ["Legal Structure", company.legal_structure],
+    ["Company Category", company.company_category],
+    ["Company Status", company.company_status],
+    ["Incorporation Date", company.incorporation_date],
+    ["Business Description", company.business_description],
+    ["Registered Address", company.registered_address],
+    ["City", company.city],
+    ["District", company.district],
+    ["State", company.state],
+    ["Pincode", company.pincode],
+    ["Website", company.website],
+    ["LinkedIn", company.linkedin_url],
+    ["Employee Size", company.employee_size],
+    ["Annual Turnover Range", company.annual_turnover_range],
+    ["Last Verified", company.last_verified_at]
+  ];
+
+  fields.forEach(([label, value]) => {
+    if (!value) return;
+
+    const paragraph = document.createElement("p");
+    paragraph.textContent = label + ": " + value;
+    companyDetailContent.appendChild(paragraph);
+  });
+
+  if (company.website) {
+    try {
+      const url = new URL(company.website);
+      if (url.protocol === "https:" || url.protocol === "http:") {
+        const link = document.createElement("a");
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Visit company website";
+        link.style.display = "inline-block";
+        link.style.marginTop = "12px";
+        companyDetailContent.appendChild(link);
+      }
+    } catch (_) {}
+  }
+
+  const saveBtn = document.createElement("button");
+  saveBtn.className = "action-btn";
+  saveBtn.style.display = "block";
+  saveBtn.style.marginTop = "20px";
+  saveBtn.textContent = "Save This Lead";
+  saveBtn.addEventListener("click", () => saveLead(company.id, saveBtn));
+
+  companyDetailContent.appendChild(saveBtn);
+
+  companyDetailModal.style.display = "block";
+}
+
+el("closeDetailBtn").addEventListener("click", () => {
+  companyDetailModal.style.display = "none";
+});
+
+companyDetailModal.addEventListener("click", event => {
+  if (event.target === companyDetailModal) {
+    companyDetailModal.style.display = "none";
+  }
+});
+
+// 15. SAVE LEAD
+
+async function saveLead(companyId, button) {
+  if (button) setLoading(button, true, "Saving...");
+
+  try {
+    const { data: userData, error: userError } =
+      await supabaseClient.auth.getUser();
+
+    if (userError) throw userError;
+
+    const user = userData.user;
+
+    if (!user) {
+      throw new Error("Please log in again to save leads.");
+    }
+
+    const { error } = await supabaseClient
+      .from("disha_saved_leads")
+      .upsert(
+        {
+          user_id: user.id,
+          company_id: companyId,
+          lead_status: "new"
+        },
+        {
+          onConflict: "user_id,company_id",
+          ignoreDuplicates: true
+        }
+      );
+
+    if (error) throw error;
+
+    if (button) button.textContent = "Saved";
+
+    directoryStatus.textContent =
+      "Company saved to your leads successfully.";
+
+    await refreshStatistics();
+  } catch (error) {
+    alert("Unable to save lead: " + error.message);
+  } finally {
+    if (button && button.textContent !== "Saved") {
+      setLoading(button, false);
+    }
+  }
+}
+
+// 16. LOAD SAVED LEADS
+
+async function loadSavedLeads() {
+  savedLeadsStatus.textContent = "Loading your saved leads...";
+  savedLeadsResults.replaceChildren();
+
+  try {
+    const { data, error } = await supabaseClient
+      .from("disha_saved_leads")
+      .select(`
+        id,
+        lead_status,
+        notes,
+        follow_up_date,
+        created_at,
+        india_companies (
+          id,
+          company_name,
+          industry,
+          city,
+          state,
+          company_status
+        )
+      `)
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    const leads = (data || []).filter(lead => lead.india_companies);
+
+    if (!leads.length) {
+      savedLeadsStatus.textContent =
+        "You have not saved any companies yet. Explore the directory to add your first lead.";
+      return;
+    }
+
+    savedLeadsStatus.textContent =
+      "You have saved " + leads.length + " companies.";
+
+    leads.forEach(lead => {
+      const company = lead.india_companies;
+      const card = createCompanyCard(company, true);
+
+      const leadInfo = document.createElement("p");
+      leadInfo.textContent =
+        "Lead status: " + (lead.lead_status || "new");
+
+      card.appendChild(leadInfo);
+      savedLeadsResults.appendChild(card);
+    });
+  } catch (error) {
+    savedLeadsStatus.textContent =
+      "Unable to load saved leads: " + error.message;
+  }
+}
+
+// 17. DASHBOARD STATISTICS
+
+async function refreshStatistics() {
+  try {
+    const { count: companies, error: companyError } =
+      await supabaseClient
+        .from("india_companies")
+        .select("id", { count: "exact", head: true })
+        .eq("verification_status", "approved");
+
+    if (companyError) throw companyError;
+
+    companyCount.textContent = companies || 0;
+
+    const { data: leads, error: leadsError } =
+      await supabaseClient
+        .from("disha_saved_leads")
+        .select("id,follow_up_date");
+
+    if (leadsError) throw leadsError;
+
+    leadCount.textContent = leads.length;
+
+    const today = new Date().toISOString().slice(0, 10);
+
+    followupCount.textContent = leads.filter(lead =>
+      lead.follow_up_date && lead.follow_up_date <= today
+    ).length;
+  } catch (error) {
+    console.error("Statistics error:", error.message);
+  }
+}
+
+// 18. INITIAL READY MESSAGE
 
 console.log("Disha Business Navigator loaded successfully.");
