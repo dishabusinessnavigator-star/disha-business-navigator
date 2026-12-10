@@ -5,7 +5,7 @@
 // ============================================
 
 // STEP 1: Enter your Supabase Project URL below.
-const SUPABASE_URL = "https://ihmkinrglikokimtdllq.supabase.co/rest/v1/";
+const SUPABASE_URL = "https://ihmkinrglikokimtdllq.supabase.co";
 
 // STEP 2: Enter your Supabase Publishable Key below.
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_62a5r_IK8ptF9VTbMZoHjw_wr51_lzJ";
