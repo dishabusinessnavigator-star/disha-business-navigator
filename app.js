@@ -258,3 +258,44 @@ async function searchCompanies() {
 }
 
 console.log("Disha Business Navigator app.js loaded.");
+
+// ============================================
+// RESEND EMAIL CONFIRMATION
+// ============================================
+
+const resendConfirmationBtn = document.getElementById(
+  "resendConfirmationBtn"
+);
+
+resendConfirmationBtn.addEventListener("click", async function () {
+  const email = document.getElementById("signupEmail").value.trim();
+
+  if (!email) {
+    showMessage("Please enter your registered email address.", true);
+    return;
+  }
+
+  resendConfirmationBtn.disabled = true;
+  showMessage("Sending a fresh confirmation email...");
+
+  const { error } = await supabaseClient.auth.resend({
+    type: "signup",
+    email: email,
+    options: {
+      emailRedirectTo:
+        "https://dishabusinessnavigator-star.github.io/disha-business-navigator/"
+    }
+  });
+
+  resendConfirmationBtn.disabled = false;
+
+  if (error) {
+    showMessage(error.message, true);
+    return;
+  }
+
+  showMessage(
+    "Confirmation email requested. Please check your inbox and spam folder."
+  );
+});
+
