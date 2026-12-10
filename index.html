@@ -1,0 +1,385 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#102a43">
+  <title>Disha Business Navigator</title>
+  <meta name="description" content="Find businesses, discover opportunities and grow faster with Disha Business Navigator.">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #f3f6fb;
+      color: #172b4d;
+    }
+
+    header {
+      background: #102a43;
+      color: white;
+      padding: 17px 5%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .brand {
+      font-size: 21px;
+      font-weight: bold;
+    }
+
+    .brand span {
+      color: #49c6e5;
+    }
+
+    .tagline {
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-top: 5px;
+    }
+
+    .page {
+      max-width: 1100px;
+      margin: 35px auto;
+      padding: 0 18px;
+    }
+
+    .welcome {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+
+    .welcome h1 {
+      font-size: 30px;
+      color: #102a43;
+      margin-bottom: 10px;
+    }
+
+    .welcome p {
+      color: #627d98;
+      line-height: 1.5;
+    }
+
+    .auth-card {
+      background: white;
+      max-width: 470px;
+      margin: 0 auto;
+      padding: 28px;
+      border-radius: 15px;
+      box-shadow: 0 5px 25px rgba(16, 42, 67, 0.08);
+    }
+
+    .auth-tabs {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+
+    .auth-tabs button {
+      flex: 1;
+      padding: 12px;
+      border: 0;
+      border-radius: 8px;
+      background: #eaf0f6;
+      color: #334e68;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .auth-tabs button.active {
+      background: #087eaf;
+      color: white;
+    }
+
+    .field {
+      margin-bottom: 16px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 13px;
+      font-weight: bold;
+      margin-bottom: 7px;
+    }
+
+    .field input {
+      width: 100%;
+      padding: 13px;
+      border: 1px solid #d9e2ec;
+      border-radius: 8px;
+      font-size: 15px;
+      outline: none;
+    }
+
+    .field input:focus {
+      border-color: #087eaf;
+    }
+
+    .primary-btn {
+      width: 100%;
+      border: 0;
+      padding: 14px;
+      border-radius: 8px;
+      background: #087eaf;
+      color: white;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .primary-btn:hover {
+      background: #06658d;
+    }
+
+    .small-note {
+      text-align: center;
+      color: #829ab1;
+      font-size: 12px;
+      margin-top: 18px;
+      line-height: 1.5;
+    }
+
+    #appSection {
+      display: none;
+    }
+
+    .dashboard-heading {
+      margin-bottom: 22px;
+    }
+
+    .dashboard-heading h2 {
+      margin-bottom: 7px;
+    }
+
+    .dashboard-heading p {
+      color: #627d98;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 15px;
+      margin: 20px 0 28px;
+    }
+
+    .stat-card {
+      background: white;
+      padding: 22px;
+      border-radius: 12px;
+      box-shadow: 0 3px 15px rgba(16, 42, 67, 0.05);
+    }
+
+    .stat-card p {
+      color: #627d98;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+
+    .stat-card h3 {
+      font-size: 27px;
+      color: #087eaf;
+    }
+
+    .section-card {
+      background: white;
+      padding: 22px;
+      border-radius: 12px;
+      margin-bottom: 20px;
+    }
+
+    .section-card h3 {
+      margin-bottom: 12px;
+    }
+
+    .section-card p {
+      color: #627d98;
+      line-height: 1.6;
+    }
+
+    .search-box {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 15px;
+    }
+
+    .search-box input {
+      flex: 1;
+      min-width: 180px;
+      padding: 13px;
+      border: 1px solid #d9e2ec;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+
+    .search-box button {
+      padding: 13px 20px;
+      border: 0;
+      border-radius: 8px;
+      background: #087eaf;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .logout-btn {
+      background: transparent;
+      border: 1px solid #cbd5e1;
+      color: white;
+      padding: 9px 14px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    footer {
+      text-align: center;
+      color: #829ab1;
+      padding: 30px 15px;
+      font-size: 12px;
+    }
+
+    @media (max-width: 600px) {
+      .welcome h1 {
+        font-size: 24px;
+      }
+
+      .auth-card {
+        padding: 21px;
+      }
+
+      header {
+        padding: 15px 18px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <div>
+      <div class="brand">DISHA <span>BUSINESS NAVIGATOR</span></div>
+      <div class="tagline">Find Businesses. Discover Opportunities. Grow Faster.</div>
+    </div>
+    <button id="logoutBtn" class="logout-btn" style="display:none;">Log out</button>
+  </header>
+
+  <main class="page">
+
+    <!-- LOGIN AND REGISTRATION -->
+    <section id="authSection">
+      <div class="welcome">
+        <h1>Your Business Growth Starts Here</h1>
+        <p>Discover Indian companies, find business opportunities and organise your sales pipeline.</p>
+      </div>
+
+      <div class="auth-card">
+
+        <div class="auth-tabs">
+          <button id="loginTab" class="active" type="button">Login</button>
+          <button id="signupTab" type="button">Create Account</button>
+        </div>
+
+        <form id="loginForm">
+          <div class="field">
+            <label for="loginEmail">Email address</label>
+            <input id="loginEmail" type="email" placeholder="Enter your email" required>
+          </div>
+
+          <div class="field">
+            <label for="loginPassword">Password</label>
+            <input id="loginPassword" type="password" placeholder="Enter your password" required>
+          </div>
+
+          <button class="primary-btn" type="submit">Login to Disha</button>
+        </form>
+
+        <form id="signupForm" style="display:none;">
+          <div class="field">
+            <label for="signupName">Full name</label>
+            <input id="signupName" type="text" placeholder="Enter your full name" required>
+          </div>
+
+          <div class="field">
+            <label for="signupEmail">Email address</label>
+            <input id="signupEmail" type="email" placeholder="Enter your email" required>
+          </div>
+
+          <div class="field">
+            <label for="signupPassword">Create password</label>
+            <input id="signupPassword" type="password" minlength="8" placeholder="Minimum 8 characters" required>
+          </div>
+
+          <button class="primary-btn" type="submit">Create My Account</button>
+        </form>
+
+        <p class="small-note">
+          By creating an account, you agree to use Disha responsibly and provide accurate information.
+        </p>
+      </div>
+    </section>
+
+    <!-- MAIN DASHBOARD -->
+    <section id="appSection">
+
+      <div class="dashboard-heading">
+        <h2>Welcome to Disha Business Navigator</h2>
+        <p>Your business discovery and sales workspace.</p>
+      </div>
+
+      <div class="stats">
+        <div class="stat-card">
+          <p>Companies Available</p>
+          <h3 id="companyCount">0</h3>
+        </div>
+
+        <div class="stat-card">
+          <p>My Saved Leads</p>
+          <h3 id="leadCount">0</h3>
+        </div>
+
+        <div class="stat-card">
+          <p>Follow-ups</p>
+          <h3 id="followupCount">0</h3>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <h3>Discover Indian Companies</h3>
+        <p>Search the company directory by company name, industry or location.</p>
+
+        <div class="search-box">
+          <input id="companySearch" type="search" placeholder="Search company, industry or city">
+          <button id="searchBtn" type="button">Search</button>
+        </div>
+
+        <div id="searchResults" style="margin-top:18px;"></div>
+      </div>
+
+      <div class="section-card">
+        <h3>My Sales Workspace</h3>
+        <p>Your saved leads, customer records and follow-up tools will appear here as we build the next modules.</p>
+      </div>
+
+    </section>
+
+  </main>
+
+  <footer>
+    © 2026 Disha Business Navigator. All rights reserved.
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="app.js"></script>
+
+</body>
+</html>
