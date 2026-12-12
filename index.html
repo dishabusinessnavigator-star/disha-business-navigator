@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -5,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#102a43">
   <title>Disha Professional Connect & Business Navigator</title>
-  <meta name="description" content="Discover professionals, build business connections, meet with purpose and explore Indian companies with Disha.">
+  <meta name="description" content="Discover professionals, build connections, meet with purpose and explore Indian companies with Disha.">
 
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -233,31 +234,147 @@
       color: #087eaf;
     }
 
+    .photo-upload-panel {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      padding: 16px;
+      background: #f8fafc;
+      border: 1px solid #e1e8ef;
+      border-radius: 12px;
+      margin-top: 18px;
+    }
+
+    .profile-photo-preview {
+      width: 104px;
+      height: 104px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 3px solid #d9e2ec;
+      background: #eaf0f6;
+    }
+
+    .profile-preview-panel {
+      display: none;
+      margin-top: 18px;
+      padding: 20px;
+      border: 1px solid #d9e2ec;
+      border-radius: 14px;
+      background: #f8fafc;
+    }
+
+    .public-profile-card {
+      max-width: 620px;
+      margin: 10px auto;
+      background: white;
+      border: 1px solid #e1e8ef;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 5px 20px rgba(16,42,67,.07);
+    }
+
+    .public-profile-cover {
+      height: 105px;
+      background: linear-gradient(120deg,#102a43,#087eaf);
+    }
+
+    .public-profile-main { padding: 0 22px 22px; }
+
+    .public-profile-photo {
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 4px solid white;
+      background: #eaf0f6;
+      margin-top: -56px;
+    }
+
+    .public-profile-main h3 {
+      margin: 10px 0 5px;
+      color: #102a43;
+      font-size: 23px;
+    }
+
+    .public-profile-meta { color: #627d98; font-size: 14px; line-height: 1.6; }
+
+    .public-profile-section { margin-top: 18px; }
+
+    .public-profile-section h4 { color: #102a43; margin-bottom: 7px; }
+
+    .public-profile-section p {
+      color: #52677d;
+      line-height: 1.65;
+      font-size: 14px;
+      white-space: pre-wrap;
+    }
+
+    .profile-chip {
+      display: inline-block;
+      background: #eaf4f8;
+      color: #075985;
+      padding: 6px 10px;
+      border-radius: 20px;
+      font-size: 12px;
+      margin: 4px 4px 0 0;
+    }
+
+    .profile-preview-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+
     .detail-modal {
-      display: none; position: fixed; inset: 0; z-index: 1000;
-      background: rgba(16,42,67,.65); padding: 18px;
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(16,42,67,.65);
+      padding: 18px;
       overflow-y: auto;
     }
 
     .detail-panel {
-      background: white; max-width: 650px; margin: 35px auto;
-      padding: 24px; border-radius: 14px; position: relative;
+      background: white;
+      max-width: 650px;
+      margin: 35px auto;
+      padding: 24px;
+      border-radius: 14px;
+      position: relative;
     }
 
     .detail-panel h3 { color: #102a43; margin-bottom: 15px; font-size: 21px; }
     .detail-panel p { color: #52677d; line-height: 1.7; font-size: 14px; margin-bottom: 8px; }
 
     .detail-close {
-      float: right; border: 0; background: #eaf0f6; color: #334e68;
-      border-radius: 7px; padding: 8px 12px; cursor: pointer; font-weight: bold;
+      float: right;
+      border: 0;
+      background: #eaf0f6;
+      color: #334e68;
+      border-radius: 7px;
+      padding: 8px 12px;
+      cursor: pointer;
+      font-weight: bold;
     }
 
     .logout-btn {
-      background: transparent; border: 1px solid #cbd5e1;
-      color: white; padding: 9px 14px; border-radius: 7px; cursor: pointer;
+      background: transparent;
+      border: 1px solid #cbd5e1;
+      color: white;
+      padding: 9px 14px;
+      border-radius: 7px;
+      cursor: pointer;
     }
 
-    footer { text-align: center; color: #829ab1; padding: 30px 15px; font-size: 12px; }
+    footer {
+      text-align: center;
+      color: #829ab1;
+      padding: 30px 15px;
+      font-size: 12px;
+    }
 
     @media (max-width: 600px) {
       .welcome h1 { font-size: 24px; }
@@ -448,6 +565,37 @@
 
         <form id="professionalProfileForm">
 
+          <!-- PROFILE PHOTO UPLOAD -->
+          <div class="photo-upload-panel">
+            <img
+              id="profilePhotoPreview"
+              class="profile-photo-preview"
+              alt="Your profile photo"
+              src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' fill='%23eaf0f6'/%3E%3Ccircle cx='60' cy='43' r='22' fill='%239fb3c8'/%3E%3Cpath d='M20 112c3-25 18-38 40-38s37 13 40 38' fill='%239fb3c8'/%3E%3C/svg%3E"
+            >
+
+            <div style="flex:1;min-width:190px;">
+              <label for="profilePhotoInput" style="display:block;font-weight:bold;margin-bottom:8px;">
+                Professional Profile Picture
+              </label>
+
+              <input
+                id="profilePhotoInput"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                style="width:100%;padding:8px;border:1px solid #d9e2ec;border-radius:8px;background:white;"
+              >
+
+              <small style="display:block;color:#829ab1;margin-top:7px;">
+                JPG, PNG or WEBP. Maximum file size: 5 MB.
+              </small>
+
+              <p id="profilePhotoStatus" class="status-note" style="margin-top:7px;">
+                Add a clear professional photograph.
+              </p>
+            </div>
+          </div>
+
           <div class="profile-grid">
 
             <div class="profile-field wide">
@@ -559,6 +707,29 @@
           </p>
 
         </form>
+
+        <!-- PROFILE PREVIEW BUTTON -->
+        <div class="profile-preview-actions">
+          <button type="button" id="viewMyProfileBtn" class="secondary-btn">
+            View My Profile
+          </button>
+        </div>
+
+        <!-- PROFILE PREVIEW PANEL -->
+        <div id="profilePreviewPanel" class="profile-preview-panel">
+          <h3 style="margin-bottom:8px;">How others see your profile</h3>
+
+          <p id="profilePreviewPrivacyNote" class="status-note"></p>
+
+          <div id="profilePreviewContent"></div>
+
+          <div class="profile-preview-actions">
+            <button type="button" id="backToEditProfileBtn" class="action-btn">
+              Back to Edit Profile
+            </button>
+          </div>
+        </div>
+
       </div>
     </section>
 
