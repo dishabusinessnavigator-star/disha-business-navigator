@@ -1,7 +1,8 @@
 
 /* ============================================
-   DISHA BUSINESS NAVIGATOR
-   Dashboard, Company Directory and Saved Leads
+   DISHA PROFESSIONAL CONNECT
+   Dashboard, Company Directory, Saved Leads
+   and Professional Profiles
    ============================================ */
 
 // 1. SUPABASE CONNECTION
@@ -70,6 +71,12 @@ const followupCount = el("followupCount");
 const companyDetailModal = el("companyDetailModal");
 const companyDetailContent = el("companyDetailContent");
 
+// Professional profile elements
+
+const professionalProfileForm = el("professionalProfileForm");
+const professionalProfileStatus = el("professionalProfileStatus");
+const saveProfessionalProfileBtn = el("saveProfessionalProfileBtn");
+
 // 3. MESSAGE DISPLAY
 
 const messageBox = document.createElement("p");
@@ -99,6 +106,14 @@ function setLoading(button, loading, text) {
     button.textContent =
       button.dataset.originalText || text || "Submit";
   }
+}
+
+function setProfileStatus(message, isError = false) {
+  if (!professionalProfileStatus) return;
+
+  professionalProfileStatus.textContent = message;
+  professionalProfileStatus.style.color =
+    isError ? "#c62828" : "#087eaf";
 }
 
 // 4. AUTHENTICATION TABS
@@ -201,7 +216,9 @@ if (resendConfirmationBtn) {
 
       if (error) throw error;
 
-      showMessage("Confirmation email request accepted. Check your inbox and Spam folder.");
+      showMessage(
+        "Confirmation email request accepted. Check your inbox and Spam folder."
+      );
     } catch (error) {
       showMessage(error.message, true);
     } finally {
@@ -244,13 +261,15 @@ loginForm.addEventListener("submit", async event => {
 const views = {
   dashboard: el("dashboardView"),
   directory: el("directoryView"),
-  saved: el("savedLeadsView")
+  saved: el("savedLeadsView"),
+  profile: el("profileView")
 };
 
 const navButtons = {
   dashboard: el("navDashboard"),
   directory: el("navDirectory"),
-  saved: el("navSavedLeads")
+  saved: el("navSavedLeads"),
+  profile: el("navProfile")
 };
 
 function showView(viewName) {
@@ -274,11 +293,16 @@ function showView(viewName) {
   if (viewName === "saved") {
     loadSavedLeads();
   }
+
+  if (viewName === "profile") {
+    loadProfessionalProfile();
+  }
 }
 
 navButtons.dashboard.addEventListener("click", () => showView("dashboard"));
 navButtons.directory.addEventListener("click", () => showView("directory"));
 navButtons.saved.addEventListener("click", () => showView("saved"));
+navButtons.profile.addEventListener("click", () => showView("profile"));
 
 el("goToDirectoryBtn").addEventListener("click", () => showView("directory"));
 el("goToSavedLeadsBtn").addEventListener("click", () => showView("saved"));
@@ -735,6 +759,292 @@ async function refreshStatistics() {
   }
 }
 
-// 18. INITIAL READY MESSAGE
+// ============================================
+// 18. PROFESSIONAL PROFILE MODULE
+// ============================================
 
-console.log("Disha Business Navigator loaded successfully.");
+// Convert comma-separated text into an array
+
+function profileTextToArray(value) {
+  return value
+    .split(",")
+    .map(item => item.trim())
+    .filter(Boolean);
+}
+
+// Convert an array into comma-separated text
+
+function profileArrayToText(value) {
+  return Array.isArray(value) ? value.join(", ") : "";
+}
+
+// Read checked meeting preferences
+
+function getSelectedMeetingTypes() {
+  return Array.from(
+    document.querySelectorAll(
+      'input[name="profileMeetingType"]:checked'
+    )
+  ).map(input => input.value);
+}
+
+// Restore checked meeting preferences
+
+function setSelectedMeetingTypes(values) {
+  const selected = Array.isArray(values) ? values : [];
+
+  document.querySelectorAll(
+    'input[name="profileMeetingType"]'
+  ).forEach(input => {
+    input.checked = selected.includes(input.value);
+  });
+}
+
+// Clear the form
+
+function clearProfessionalProfileForm() {
+  professionalProfileForm.reset();
+
+  el("profileVisibility").value = "public";
+  el("profileDiscoveryEnabled").checked = true;
+
+  setSelectedMeetingTypes([]);
+
+  setProfileStatus(
+    "No professional profile found. Complete the form and save your profile."
+  );
+}
+
+// Load the logged-in member's profile
+
+async function loadProfessionalProfile() {
+  setProfileStatus("Loading your professional profile...");
+
+  try {
+    const { data: userData, error: userError } =
+      await supabaseClient.auth.getUser();
+
+    if (userError) throw userError;
+
+    const user = userData.user;
+
+    if (!user) {
+      throw new Error("Please log in again.");
+    }
+
+    const { data: profile, error } = await supabaseClient
+      .from("disha_professional_profiles")
+      .select("*")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (!profile) {
+      clearProfessionalProfileForm();
+
+      el("profileFullName").value =
+        user.user_metadata?.full_name || "";
+
+      setProfileStatus(
+        "Your professional profile has not been created yet. Complete the form and save it."
+      );
+
+      return;
+    }
+
+    // Populate saved profile details
+
+    el("profileFullName").value = profile.full_name || "";
+    el("profileDesignation").value =
+      profile.professional_designation || "";
+
+    el("profileAccountType").value =
+      profile.account_type || "";
+
+    el("profileIndustry").value = profile.industry || "";
+    el("profileCompany").value = profile.company_name || "";
+    el("profileCity").value = profile.city || "";
+    el("profileState").value = profile.state || "";
+
+    el("profileSkills").value =
+      profileArrayToText(profile.skills);
+
+    el("profileIntroduction").value =
+      profile.professional_introduction || "";
+
+    el("profileInterests").value =
+      profileArrayToText(profile.professional_interests);
+
+    el("profileVisibility").value =
+      profile.profile_visibility || "public";
+
+    el("profileDiscoveryEnabled").checked =
+      profile.discovery_enabled !== false;
+
+    setSelectedMeetingTypes(profile.preferred_meeting_types);
+
+    const verificationMessage =
+      profile.verification_status === "approved"
+        ? "Approved"
+        : profile.verification_status === "rejected"
+          ? "Rejected"
+          : "Pending approval";
+
+    setProfileStatus(
+      "Your profile is loaded. Verification status: " +
+      verificationMessage +
+      ". You can update your professional details."
+    );
+
+  } catch (error) {
+    console.error("Professional profile loading error:", error);
+
+    setProfileStatus(
+      "Unable to load profile: " + error.message,
+      true
+    );
+  }
+}
+
+// Save or update the logged-in member's profile
+
+professionalProfileForm.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const fullName = el("profileFullName").value.trim();
+  const accountType = el("profileAccountType").value;
+
+  if (fullName.length < 2) {
+    setProfileStatus("Please enter your full name.", true);
+    return;
+  }
+
+  if (!accountType) {
+    setProfileStatus("Please select your primary account type.", true);
+    return;
+  }
+
+  const button = saveProfessionalProfileBtn;
+
+  setLoading(button, true, "Saving profile...");
+  setProfileStatus("Saving your professional profile...");
+
+  try {
+    const { data: userData, error: userError } =
+      await supabaseClient.auth.getUser();
+
+    if (userError) throw userError;
+
+    const user = userData.user;
+
+    if (!user) {
+      throw new Error("Your session has expired. Please log in again.");
+    }
+
+    const profileData = {
+      full_name: fullName,
+
+      professional_designation:
+        el("profileDesignation").value.trim() || null,
+
+      account_type: accountType,
+
+      industry:
+        el("profileIndustry").value.trim() || null,
+
+      company_name:
+        el("profileCompany").value.trim() || null,
+
+      city:
+        el("profileCity").value.trim() || null,
+
+      state:
+        el("profileState").value.trim() || null,
+
+      skills: profileTextToArray(
+        el("profileSkills").value
+      ),
+
+      professional_introduction:
+        el("profileIntroduction").value.trim() || null,
+
+      preferred_meeting_types:
+        getSelectedMeetingTypes(),
+
+      professional_interests:
+        profileTextToArray(el("profileInterests").value),
+
+      profile_visibility:
+        el("profileVisibility").value,
+
+      discovery_enabled:
+        el("profileDiscoveryEnabled").checked,
+
+      updated_at: new Date().toISOString()
+    };
+
+    // Check whether this member already has a profile
+
+    const { data: existingProfile, error: checkError } =
+      await supabaseClient
+        .from("disha_professional_profiles")
+        .select("id")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+    if (checkError) throw checkError;
+
+    if (existingProfile) {
+
+      // Update the existing profile
+
+      const { error: updateError } = await supabaseClient
+        .from("disha_professional_profiles")
+        .update(profileData)
+        .eq("user_id", user.id);
+
+      if (updateError) throw updateError;
+
+      setProfileStatus(
+        "Your professional profile has been updated successfully."
+      );
+
+    } else {
+
+      // Create a new profile
+
+      const { error: insertError } = await supabaseClient
+        .from("disha_professional_profiles")
+        .insert({
+          ...profileData,
+          user_id: user.id,
+          verification_status: "pending",
+          account_status: "active"
+        });
+
+      if (insertError) throw insertError;
+
+      setProfileStatus(
+        "Your professional profile has been created successfully. It is awaiting verification approval."
+      );
+    }
+
+  } catch (error) {
+    console.error("Professional profile saving error:", error);
+
+    setProfileStatus(
+      "Unable to save profile: " + error.message,
+      true
+    );
+
+  } finally {
+    setLoading(button, false);
+  }
+});
+
+// 19. INITIAL READY MESSAGE
+
+console.log(
+  "Disha Professional Connect and Business Navigator loaded successfully."
+);
