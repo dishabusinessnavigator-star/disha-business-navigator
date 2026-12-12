@@ -1,4 +1,3 @@
-
 /* ============================================
    DISHA PROFESSIONAL CONNECT
    Dashboard, Company Directory, Saved Leads
@@ -257,6 +256,7 @@ loginForm.addEventListener("submit", async event => {
 });
 
 // 8. PAGE NAVIGATION
+// Safer navigation: missing HTML IDs will not stop the rest of the app.
 
 const views = {
   dashboard: el("dashboardView"),
@@ -273,41 +273,101 @@ const navButtons = {
 };
 
 function showView(viewName) {
+  if (!Object.prototype.hasOwnProperty.call(views, viewName)) {
+    console.error("Unknown Disha view:", viewName);
+    return;
+  }
+
+  const targetView = views[viewName];
+
+  if (!targetView) {
+    console.error(
+      "Disha view is missing. Check the HTML ID for:",
+      viewName
+    );
+    showMessage(
+      "The " + viewName + " page is missing from index.html. Please check its HTML ID.",
+      true
+    );
+    return;
+  }
+
   Object.entries(views).forEach(([name, section]) => {
     if (section) {
-      section.style.display =
-        name === viewName ? "block" : "none";
+      section.style.display = name === viewName ? "block" : "none";
     }
   });
 
   Object.entries(navButtons).forEach(([name, button]) => {
     if (button) {
       button.classList.toggle("active", name === viewName);
+      button.setAttribute(
+        "aria-current",
+        name === viewName ? "page" : "false"
+      );
     }
   });
 
   if (viewName === "directory") {
     loadFilterOptions();
-  }
-
-  if (viewName === "saved") {
+  } else if (viewName === "saved") {
     loadSavedLeads();
-  }
-
-  if (viewName === "profile") {
+  } else if (viewName === "profile") {
     loadProfessionalProfile();
   }
+
+  // Keep the selected page visible at the top on mobile.
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-navButtons.dashboard.addEventListener("click", () => showView("dashboard"));
-navButtons.directory.addEventListener("click", () => showView("directory"));
-navButtons.saved.addEventListener("click", () => showView("saved"));
-navButtons.profile.addEventListener("click", () => showView("profile"));
+function bindNavigationButton(button, viewName) {
+  if (!button) {
+    console.warn(
+      "Navigation button not found: " +
+      ({
+        dashboard: "navDashboard",
+        directory: "navDirectory",
+        saved: "navSavedLeads",
+        profile: "navProfile"
+      }[viewName] || viewName)
+    );
+    return;
+  }
 
-el("goToDirectoryBtn").addEventListener("click", () => showView("directory"));
-el("goToSavedLeadsBtn").addEventListener("click", () => showView("saved"));
+  button.addEventListener("click", event => {
+    event.preventDefault();
+    showView(viewName);
+  });
+}
 
-el("refreshSavedLeadsBtn").addEventListener("click", loadSavedLeads);
+bindNavigationButton(navButtons.dashboard, "dashboard");
+bindNavigationButton(navButtons.directory, "directory");
+bindNavigationButton(navButtons.saved, "saved");
+bindNavigationButton(navButtons.profile, "profile");
+
+const goToDirectoryBtn = el("goToDirectoryBtn");
+if (goToDirectoryBtn) {
+  goToDirectoryBtn.addEventListener("click", event => {
+    event.preventDefault();
+    showView("directory");
+  });
+}
+
+const goToSavedLeadsBtn = el("goToSavedLeadsBtn");
+if (goToSavedLeadsBtn) {
+  goToSavedLeadsBtn.addEventListener("click", event => {
+    event.preventDefault();
+    showView("saved");
+  });
+}
+
+const refreshSavedLeadsBtn = el("refreshSavedLeadsBtn");
+if (refreshSavedLeadsBtn) {
+  refreshSavedLeadsBtn.addEventListener("click", event => {
+    event.preventDefault();
+    loadSavedLeads();
+  });
+}
 
 // 9. AUTHENTICATION SCREEN
 
@@ -338,12 +398,16 @@ async function checkSession() {
   const { data, error } = await supabaseClient.auth.getSession();
 
   if (error) {
-    showMessage(error.message, true);
+    console.error("Session check error:", error.message);
+    showLogin();
     return;
   }
 
-  if (data.session) showDashboard();
-  else showLogin();
+  if (data.session) {
+    showDashboard();
+  } else {
+    showLogin();
+  }
 }
 
 checkSession();
@@ -358,67 +422,75 @@ logoutBtn.addEventListener("click", async () => {
 
     if (error) throw error;
 
-    loginForm.reset();
-    showLogin();
+    showMessage("You have been logged out.");
   } catch (error) {
-    alert("Logout error: " + error.message);
+    alert("Logout failed: " + error.message);
   } finally {
     logoutBtn.disabled = false;
   }
 });
 
-// 11. LOAD FILTER OPTIONS
-
-let filterOptionsLoaded = false;
+// 11. COMPANY DIRECTORY FILTER OPTIONS
 
 async function loadFilterOptions() {
-  if (filterOptionsLoaded) return;
-
   try {
     const { data, error } = await supabaseClient
       .from("india_companies")
       .select("industry,city,state")
-      .eq("verification_status", "approved")
-      .limit(1000);
+      .eq("verification_status", "approved");
 
     if (error) throw error;
 
-    populateSelect(industryFilter, data, "industry", "All industries");
-    populateSelect(cityFilter, data, "city", "All cities");
-    populateSelect(stateFilter, data, "state", "All states");
+    const industries = [...new Set(
+      (data || []).map(item => item.industry).filter(Boolean)
+    )].sort();
 
-    filterOptionsLoaded = true;
+    const cities = [...new Set(
+      (data || []).map(item => item.city).filter(Boolean)
+    )].sort();
+
+    const states = [...new Set(
+      (data || []).map(item => item.state).filter(Boolean)
+    )].sort();
+
+    fillSelect(industryFilter, industries, "All industries");
+    fillSelect(cityFilter, cities, "All cities");
+    fillSelect(stateFilter, states, "All states");
+
   } catch (error) {
-    directoryStatus.textContent =
-      "Unable to load filters: " + error.message;
+    console.error("Filter options error:", error.message);
   }
 }
 
-function populateSelect(select, rows, key, firstLabel) {
-  const values = [...new Set(
-    (rows || [])
-      .map(row => row[key])
-      .filter(Boolean)
-  )].sort((a, b) => a.localeCompare(b));
+function fillSelect(selectElement, values, defaultLabel) {
+  if (!selectElement) return;
 
-  select.replaceChildren();
+  const currentValue = selectElement.value;
 
-  const first = document.createElement("option");
-  first.value = "";
-  first.textContent = firstLabel;
-  select.appendChild(first);
+  selectElement.replaceChildren();
+
+  const defaultOption = document.createElement("option");
+  defaultOption.value = "";
+  defaultOption.textContent = defaultLabel;
+  selectElement.appendChild(defaultOption);
 
   values.forEach(value => {
     const option = document.createElement("option");
     option.value = value;
     option.textContent = value;
-    select.appendChild(option);
+    selectElement.appendChild(option);
   });
+
+  if (values.includes(currentValue)) {
+    selectElement.value = currentValue;
+  }
 }
 
 // 12. COMPANY SEARCH
 
-searchBtn.addEventListener("click", searchCompanies);
+searchBtn.addEventListener("click", () => {
+  searchCompanies();
+});
 
 companySearch.addEventListener("keydown", event => {
   if (event.key === "Enter") {
@@ -435,81 +507,70 @@ clearFiltersBtn.addEventListener("click", () => {
 
   searchResults.replaceChildren();
   directoryStatus.textContent =
-    "Filters cleared. Enter a search or select filters.";
+    "Filters cleared. Search for a company to get started.";
 });
 
 async function searchCompanies() {
-  const keyword = companySearch.value.trim();
-  const industry = industryFilter.value;
-  const city = cityFilter.value;
-  const state = stateFilter.value;
+  const searchText = companySearch.value.trim();
 
-  if (keyword.length < 2 && !industry && !city && !state) {
-    directoryStatus.textContent =
-      "Enter at least 2 characters or select a filter.";
-    return;
-  }
-
-  setLoading(searchBtn, true, "Searching...");
-  directoryStatus.textContent = "Searching approved companies...";
+  directoryStatus.textContent = "Searching companies...";
   searchResults.replaceChildren();
 
   try {
     let query = supabaseClient
       .from("india_companies")
       .select("*")
-      .eq("verification_status", "approved");
-
-    if (keyword.length >= 2) {
-      const safeKeyword = keyword.replace(/[%,_().]/g, " ").trim();
-
-      query = query.or(
-        "company_name.ilike.%" + safeKeyword +
-        "%,industry.ilike.%" + safeKeyword +
-        "%,city.ilike.%" + safeKeyword +
-        "%,state.ilike.%" + safeKeyword + "%"
-      );
-    }
-
-    if (industry) query = query.eq("industry", industry);
-    if (city) query = query.eq("city", city);
-    if (state) query = query.eq("state", state);
-
-    const { data, error } = await query
+      .eq("verification_status", "approved")
       .order("company_name", { ascending: true })
       .limit(100);
 
+    if (searchText) {
+      query = query.ilike("company_name", `%${searchText}%`);
+    }
+
+    if (industryFilter.value) {
+      query = query.eq("industry", industryFilter.value);
+    }
+
+    if (cityFilter.value) {
+      query = query.ilike("city", cityFilter.value);
+    }
+
+    if (stateFilter.value) {
+      query = query.ilike("state", stateFilter.value);
+    }
+
+    const { data, error } = await query;
+
     if (error) throw error;
 
-    companyCount.textContent = data.length;
-
-    if (!data.length) {
-      directoryStatus.textContent = "No matching approved companies found.";
+    if (!data || data.length === 0) {
+      directoryStatus.textContent =
+        "No matching approved companies found. Try different search terms.";
       return;
     }
 
     directoryStatus.textContent =
-      "Showing " + data.length + " matching companies.";
+      "Found " + data.length + " companies.";
 
     data.forEach(company => {
       searchResults.appendChild(createCompanyCard(company));
     });
+
   } catch (error) {
     directoryStatus.textContent =
-      "Search error: " + error.message;
-  } finally {
-    setLoading(searchBtn, false);
+      "Search failed: " + error.message;
   }
 }
 
 // 13. COMPANY CARDS
 
-function createCompanyCard(company, saved = false) {
+function createCompanyCard(company, isSavedLead = false) {
   const card = document.createElement("article");
   card.className = "company-card";
 
-  const name = document.createElement("h4");
-  name.textContent = company.company_name || "Unnamed company";
+  const heading = document.createElement("h3");
+  heading.textContent = company.company_name || "Company name unavailable";
 
   const industry = document.createElement("p");
   industry.textContent =
@@ -522,110 +583,107 @@ function createCompanyCard(company, saved = false) {
 
   const status = document.createElement("p");
   status.textContent =
-    "Status: " + (company.company_status || "Not specified");
+    "Company status: " + (company.company_status || "Not available");
 
-  const detailsBtn = document.createElement("button");
-  detailsBtn.textContent = "View Company Details";
-  detailsBtn.addEventListener("click", () => showCompanyDetails(company));
+  const detailsButton = document.createElement("button");
+  detailsButton.type = "button";
+  detailsButton.textContent = "View Details";
+  detailsButton.addEventListener("click", () => {
+    showCompanyDetails(company);
+  });
 
-  card.append(name, industry, location, status, detailsBtn);
+  card.appendChild(heading);
+  card.appendChild(industry);
+  card.appendChild(location);
+  card.appendChild(status);
+  card.appendChild(detailsButton);
 
-  if (!saved) {
-    const saveBtn = document.createElement("button");
-    saveBtn.textContent = "Save Lead";
-    saveBtn.style.marginLeft = "8px";
-    saveBtn.style.background = "#0b806b";
+  if (!isSavedLead) {
+    const saveButton = document.createElement("button");
+    saveButton.type = "button";
+    saveButton.textContent = "Save Lead";
+    saveButton.addEventListener("click", () => {
+      saveLead(company.id, saveButton);
+    });
 
-    saveBtn.addEventListener("click", () => saveLead(company.id, saveBtn));
-
-    card.appendChild(saveBtn);
+    card.appendChild(saveButton);
   }
 
   return card;
 }
 
-// 14. COMPANY DETAIL VIEW
+// 14. COMPANY DETAILS
 
 function showCompanyDetails(company) {
   companyDetailContent.replaceChildren();
 
-  const title = document.createElement("h3");
-  title.id = "companyDetailTitle";
+  const title = document.createElement("h2");
   title.textContent = company.company_name || "Company details";
 
   companyDetailContent.appendChild(title);
 
   const fields = [
-    ["Industry", company.industry],
     ["CIN", company.cin],
-    ["Registration Number", company.registration_number],
-    ["Legal Structure", company.legal_structure],
-    ["Company Category", company.company_category],
-    ["Company Status", company.company_status],
-    ["Incorporation Date", company.incorporation_date],
-    ["Business Description", company.business_description],
-    ["Registered Address", company.registered_address],
+    ["Registration number", company.registration_number],
+    ["Legal structure", company.legal_structure],
+    ["Category", company.company_category],
+    ["Industry", company.industry],
+    ["Description", company.business_description],
+    ["Company status", company.company_status],
+    ["Incorporation date", company.incorporation_date],
+    ["Registered address", company.registered_address],
     ["City", company.city],
     ["District", company.district],
     ["State", company.state],
     ["Pincode", company.pincode],
     ["Website", company.website],
     ["LinkedIn", company.linkedin_url],
-    ["Employee Size", company.employee_size],
-    ["Annual Turnover Range", company.annual_turnover_range],
-    ["Last Verified", company.last_verified_at]
+    ["Employee size", company.employee_size],
+    ["Annual turnover", company.annual_turnover_range],
+    ["Verification", company.verification_status]
   ];
 
   fields.forEach(([label, value]) => {
-    if (!value) return;
-
-    const paragraph = document.createElement("p");
-    paragraph.textContent = label + ": " + value;
-    companyDetailContent.appendChild(paragraph);
+    if (value) {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = label + ": " + value;
+      companyDetailContent.appendChild(paragraph);
+    }
   });
 
-  if (company.website) {
-    try {
-      const url = new URL(company.website);
-      if (url.protocol === "https:" || url.protocol === "http:") {
-        const link = document.createElement("a");
-        link.href = url.href;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.textContent = "Visit company website";
-        link.style.display = "inline-block";
-        link.style.marginTop = "12px";
-        companyDetailContent.appendChild(link);
-      }
-    } catch (_) {}
+  if (companyDetailModal) {
+    companyDetailModal.style.display = "flex";
   }
-
-  const saveBtn = document.createElement("button");
-  saveBtn.className = "action-btn";
-  saveBtn.style.display = "block";
-  saveBtn.style.marginTop = "20px";
-  saveBtn.textContent = "Save This Lead";
-  saveBtn.addEventListener("click", () => saveLead(company.id, saveBtn));
-
-  companyDetailContent.appendChild(saveBtn);
-
-  companyDetailModal.style.display = "block";
 }
 
-el("closeDetailBtn").addEventListener("click", () => {
-  companyDetailModal.style.display = "none";
-});
+const closeCompanyModalBtn = el("closeCompanyModalBtn");
 
-companyDetailModal.addEventListener("click", event => {
-  if (event.target === companyDetailModal) {
+if (closeCompanyModalBtn) {
+  closeCompanyModalBtn.addEventListener("click", () => {
     companyDetailModal.style.display = "none";
-  }
-});
+  });
+}
+
+if (companyDetailModal) {
+  companyDetailModal.addEventListener("click", event => {
+    if (event.target === companyDetailModal) {
+      companyDetailModal.style.display = "none";
+    }
+  });
+}
 
 // 15. SAVE LEAD
 
 async function saveLead(companyId, button) {
-  if (button) setLoading(button, true, "Saving...");
+  if (!companyId) {
+    alert("Company ID is missing.");
+    return;
+  }
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Saving...";
+  }
 
   try {
     const { data: userData, error: userError } =
@@ -636,7 +694,7 @@ async function saveLead(companyId, button) {
     const user = userData.user;
 
     if (!user) {
-      throw new Error("Please log in again to save leads.");
+      throw new Error("Please log in to save a company.");
     }
 
     const { error } = await supabaseClient
@@ -661,6 +719,7 @@ async function saveLead(companyId, button) {
       "Company saved to your leads successfully.";
 
     await refreshStatistics();
+
   } catch (error) {
     alert("Unable to save lead: " + error.message);
   } finally {
@@ -720,6 +779,7 @@ async function loadSavedLeads() {
       card.appendChild(leadInfo);
       savedLeadsResults.appendChild(card);
     });
+
   } catch (error) {
     savedLeadsStatus.textContent =
       "Unable to load saved leads: " + error.message;
@@ -754,6 +814,7 @@ async function refreshStatistics() {
     followupCount.textContent = leads.filter(lead =>
       lead.follow_up_date && lead.follow_up_date <= today
     ).length;
+
   } catch (error) {
     console.error("Statistics error:", error.message);
   }
@@ -909,139 +970,145 @@ async function loadProfessionalProfile() {
 
 // Save or update the logged-in member's profile
 
-professionalProfileForm.addEventListener("submit", async event => {
-  event.preventDefault();
+if (professionalProfileForm) {
+  professionalProfileForm.addEventListener("submit", async event => {
+    event.preventDefault();
 
-  const fullName = el("profileFullName").value.trim();
-  const accountType = el("profileAccountType").value;
+    const fullName = el("profileFullName").value.trim();
+    const accountType = el("profileAccountType").value;
 
-  if (fullName.length < 2) {
-    setProfileStatus("Please enter your full name.", true);
-    return;
-  }
-
-  if (!accountType) {
-    setProfileStatus("Please select your primary account type.", true);
-    return;
-  }
-
-  const button = saveProfessionalProfileBtn;
-
-  setLoading(button, true, "Saving profile...");
-  setProfileStatus("Saving your professional profile...");
-
-  try {
-    const { data: userData, error: userError } =
-      await supabaseClient.auth.getUser();
-
-    if (userError) throw userError;
-
-    const user = userData.user;
-
-    if (!user) {
-      throw new Error("Your session has expired. Please log in again.");
+    if (fullName.length < 2) {
+      setProfileStatus("Please enter your full name.", true);
+      return;
     }
 
-    const profileData = {
-      full_name: fullName,
-
-      professional_designation:
-        el("profileDesignation").value.trim() || null,
-
-      account_type: accountType,
-
-      industry:
-        el("profileIndustry").value.trim() || null,
-
-      company_name:
-        el("profileCompany").value.trim() || null,
-
-      city:
-        el("profileCity").value.trim() || null,
-
-      state:
-        el("profileState").value.trim() || null,
-
-      skills: profileTextToArray(
-        el("profileSkills").value
-      ),
-
-      professional_introduction:
-        el("profileIntroduction").value.trim() || null,
-
-      preferred_meeting_types:
-        getSelectedMeetingTypes(),
-
-      professional_interests:
-        profileTextToArray(el("profileInterests").value),
-
-      profile_visibility:
-        el("profileVisibility").value,
-
-      discovery_enabled:
-        el("profileDiscoveryEnabled").checked,
-
-      updated_at: new Date().toISOString()
-    };
-
-    // Check whether this member already has a profile
-
-    const { data: existingProfile, error: checkError } =
-      await supabaseClient
-        .from("disha_professional_profiles")
-        .select("id")
-        .eq("user_id", user.id)
-        .maybeSingle();
-
-    if (checkError) throw checkError;
-
-    if (existingProfile) {
-
-      // Update the existing profile
-
-      const { error: updateError } = await supabaseClient
-        .from("disha_professional_profiles")
-        .update(profileData)
-        .eq("user_id", user.id);
-
-      if (updateError) throw updateError;
-
-      setProfileStatus(
-        "Your professional profile has been updated successfully."
-      );
-
-    } else {
-
-      // Create a new profile
-
-      const { error: insertError } = await supabaseClient
-        .from("disha_professional_profiles")
-        .insert({
-          ...profileData,
-          user_id: user.id,
-          verification_status: "pending",
-          account_status: "active"
-        });
-
-      if (insertError) throw insertError;
-
-      setProfileStatus(
-        "Your professional profile has been created successfully. It is awaiting verification approval."
-      );
+    if (!accountType) {
+      setProfileStatus("Please select your primary account type.", true);
+      return;
     }
 
-  } catch (error) {
-    console.error("Professional profile saving error:", error);
+    const button = saveProfessionalProfileBtn;
 
-    setProfileStatus(
-      "Unable to save profile: " + error.message,
-      true
-    );
+    setLoading(button, true, "Saving profile...");
+    setProfileStatus("Saving your professional profile...");
 
-  } finally {
-    setLoading(button, false);
-  }
-});
+    try {
+      const { data: userData, error: userError } =
+        await supabaseClient.auth.getUser();
+
+      if (userError) throw userError;
+
+      const user = userData.user;
+
+      if (!user) {
+        throw new Error("Your session has expired. Please log in again.");
+      }
+
+      const profileData = {
+        full_name: fullName,
+
+        professional_designation:
+          el("profileDesignation").value.trim() || null,
+
+        account_type: accountType,
+
+        industry:
+          el("profileIndustry").value.trim() || null,
+
+        company_name:
+          el("profileCompany").value.trim() || null,
+
+        city:
+          el("profileCity").value.trim() || null,
+
+        state:
+          el("profileState").value.trim() || null,
+
+        skills: profileTextToArray(
+          el("profileSkills").value
+        ),
+
+        professional_introduction:
+          el("profileIntroduction").value.trim() || null,
+
+        preferred_meeting_types:
+          getSelectedMeetingTypes(),
+
+        professional_interests:
+          profileTextToArray(el("profileInterests").value),
+
+        profile_visibility:
+          el("profileVisibility").value,
+
+        discovery_enabled:
+          el("profileDiscoveryEnabled").checked,
+
+        updated_at: new Date().toISOString()
+      };
+
+      // Check whether this member already has a profile
+
+      const { data: existingProfile, error: checkError } =
+        await supabaseClient
+          .from("disha_professional_profiles")
+          .select("id")
+          .eq("user_id", user.id)
+          .maybeSingle();
+
+      if (checkError) throw checkError;
+
+      if (existingProfile) {
+
+        // Update the existing profile
+
+        const { error: updateError } = await supabaseClient
+          .from("disha_professional_profiles")
+          .update(profileData)
+          .eq("user_id", user.id);
+
+        if (updateError) throw updateError;
+
+        setProfileStatus(
+          "Your professional profile has been updated successfully."
+        );
+
+      } else {
+
+        // Create a new profile
+
+        const { error: insertError } = await supabaseClient
+          .from("disha_professional_profiles")
+          .insert({
+            ...profileData,
+            user_id: user.id,
+            verification_status: "pending",
+            account_status: "active"
+          });
+
+        if (insertError) throw insertError;
+
+        setProfileStatus(
+          "Your professional profile has been created successfully. It is awaiting verification approval."
+        );
+      }
+
+    } catch (error) {
+      console.error("Professional profile saving error:", error);
+
+      setProfileStatus(
+        "Unable to save profile: " + error.message,
+        true
+      );
+
+    } finally {
+      setLoading(button, false);
+    }
+  });
+} else {
+  console.warn(
+    "Professional profile form not found. Check index.html for id=professionalProfileForm."
+  );
+}
 
 // 19. INITIAL READY MESSAGE
 
