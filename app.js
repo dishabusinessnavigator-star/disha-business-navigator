@@ -1,3 +1,4 @@
+
 /* ============================================
    DISHA PROFESSIONAL CONNECT
    Dashboard, Company Directory, Saved Leads
@@ -75,6 +76,20 @@ const companyDetailContent = el("companyDetailContent");
 const professionalProfileForm = el("professionalProfileForm");
 const professionalProfileStatus = el("professionalProfileStatus");
 const saveProfessionalProfileBtn = el("saveProfessionalProfileBtn");
+const profilePhotoInput = el("profilePhotoInput");
+const profilePhotoPreview = el("profilePhotoPreview");
+const profilePhotoStatus = el("profilePhotoStatus");
+const viewMyProfileBtn = el("viewMyProfileBtn");
+const profilePreviewPanel = el("profilePreviewPanel");
+const profilePreviewContent = el("profilePreviewContent");
+const profilePreviewPrivacyNote = el("profilePreviewPrivacyNote");
+const backToEditProfileBtn = el("backToEditProfileBtn");
+
+let selectedProfilePhoto = null;
+let savedProfilePhotoPath = null;
+
+const PROFILE_PHOTO_BUCKET = "profile-photos";
+const PROFILE_PAGE_KEY = "dishaCurrentPage";
 
 // 3. MESSAGE DISPLAY
 
@@ -256,7 +271,7 @@ loginForm.addEventListener("submit", async event => {
 });
 
 // 8. PAGE NAVIGATION
-// Safer navigation: missing HTML IDs will not stop the rest of the app.
+// Remember the last page visited by the logged-in user.
 
 const views = {
   dashboard: el("dashboardView"),
@@ -298,6 +313,16 @@ function showView(viewName) {
     }
   });
 
+  try {
+    localStorage.setItem(PROFILE_PAGE_KEY, viewName);
+  } catch (storageError) {
+    console.warn("Could not remember the selected page:", storageError);
+  }
+
+  if (profilePreviewPanel && viewName === "profile") {
+    profilePreviewPanel.style.display = "none";
+  }
+
   Object.entries(navButtons).forEach(([name, button]) => {
     if (button) {
       button.classList.toggle("active", name === viewName);
@@ -316,21 +341,12 @@ function showView(viewName) {
     loadProfessionalProfile();
   }
 
-  // Keep the selected page visible at the top on mobile.
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function bindNavigationButton(button, viewName) {
   if (!button) {
-    console.warn(
-      "Navigation button not found: " +
-      ({
-        dashboard: "navDashboard",
-        directory: "navDirectory",
-        saved: "navSavedLeads",
-        profile: "navProfile"
-      }[viewName] || viewName)
-    );
+    console.warn("Navigation button not found:", viewName);
     return;
   }
 
@@ -346,6 +362,7 @@ bindNavigationButton(navButtons.saved, "saved");
 bindNavigationButton(navButtons.profile, "profile");
 
 const goToDirectoryBtn = el("goToDirectoryBtn");
+
 if (goToDirectoryBtn) {
   goToDirectoryBtn.addEventListener("click", event => {
     event.preventDefault();
@@ -354,6 +371,7 @@ if (goToDirectoryBtn) {
 }
 
 const goToSavedLeadsBtn = el("goToSavedLeadsBtn");
+
 if (goToSavedLeadsBtn) {
   goToSavedLeadsBtn.addEventListener("click", event => {
     event.preventDefault();
@@ -362,6 +380,7 @@ if (goToSavedLeadsBtn) {
 }
 
 const refreshSavedLeadsBtn = el("refreshSavedLeadsBtn");
+
 if (refreshSavedLeadsBtn) {
   refreshSavedLeadsBtn.addEventListener("click", event => {
     event.preventDefault();
@@ -376,7 +395,22 @@ function showDashboard() {
   appSection.style.display = "block";
   logoutBtn.style.display = "inline-block";
 
-  showView("dashboard");
+  let lastPage = "dashboard";
+
+  try {
+    const rememberedPage = localStorage.getItem(PROFILE_PAGE_KEY);
+
+    if (
+      rememberedPage &&
+      Object.prototype.hasOwnProperty.call(views, rememberedPage)
+    ) {
+      lastPage = rememberedPage;
+    }
+  } catch (storageError) {
+    console.warn("Could not restore the selected page:", storageError);
+  }
+
+  showView(lastPage);
   refreshStatistics();
 }
 
@@ -398,8 +432,7 @@ async function checkSession() {
   const { data, error } = await supabaseClient.auth.getSession();
 
   if (error) {
-    console.error("Session check error:", error.message);
-    showLogin();
+    showMessage(error.message, true);
     return;
   }
 
@@ -422,17 +455,22 @@ logoutBtn.addEventListener("click", async () => {
 
     if (error) throw error;
 
-    showMessage("You have been logged out.");
+    loginForm.reset();
+    showLogin();
   } catch (error) {
-    alert("Logout failed: " + error.message);
+    alert("Logout error: " + error.message);
   } finally {
     logoutBtn.disabled = false;
   }
 });
 
-// 11. COMPANY DIRECTORY FILTER OPTIONS
+// 11. LOAD FILTER OPTIONS
+
+let filterOptionsLoaded = false;
 
 async function loadFilterOptions() {
+  if (filterOptionsLoaded) return;
+
   try {
     const { data, error } = await supabaseClient
       .from("india_companies")
@@ -442,55 +480,48 @@ async function loadFilterOptions() {
     if (error) throw error;
 
     const industries = [...new Set(
-      (data || []).map(item => item.industry).filter(Boolean)
+      data.map(row => row.industry).filter(Boolean)
     )].sort();
 
     const cities = [...new Set(
-      (data || []).map(item => item.city).filter(Boolean)
+      data.map(row => row.city).filter(Boolean)
     )].sort();
 
     const states = [...new Set(
-      (data || []).map(item => item.state).filter(Boolean)
+      data.map(row => row.state).filter(Boolean)
     )].sort();
 
-    fillSelect(industryFilter, industries, "All industries");
-    fillSelect(cityFilter, cities, "All cities");
-    fillSelect(stateFilter, states, "All states");
+    industries.forEach(value => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      industryFilter.appendChild(option);
+    });
+
+    cities.forEach(value => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      cityFilter.appendChild(option);
+    });
+
+    states.forEach(value => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      stateFilter.appendChild(option);
+    });
+
+    filterOptionsLoaded = true;
 
   } catch (error) {
-    console.error("Filter options error:", error.message);
-  }
-}
-
-function fillSelect(selectElement, values, defaultLabel) {
-  if (!selectElement) return;
-
-  const currentValue = selectElement.value;
-
-  selectElement.replaceChildren();
-
-  const defaultOption = document.createElement("option");
-  defaultOption.value = "";
-  defaultOption.textContent = defaultLabel;
-  selectElement.appendChild(defaultOption);
-
-  values.forEach(value => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = value;
-    selectElement.appendChild(option);
-  });
-
-  if (values.includes(currentValue)) {
-    selectElement.value = currentValue;
+    console.error("Filter loading error:", error.message);
   }
 }
 
 // 12. COMPANY SEARCH
 
-searchBtn.addEventListener("click", () => {
-  searchCompanies();
-});
+searchBtn.addEventListener("click", searchCompanies);
 
 companySearch.addEventListener("keydown", event => {
   if (event.key === "Enter") {
@@ -504,73 +535,82 @@ clearFiltersBtn.addEventListener("click", () => {
   industryFilter.value = "";
   cityFilter.value = "";
   stateFilter.value = "";
-
   searchResults.replaceChildren();
-  directoryStatus.textContent =
-    "Filters cleared. Search for a company to get started.";
+  directoryStatus.textContent = "Search the directory to discover companies.";
 });
 
 async function searchCompanies() {
-  const searchText = companySearch.value.trim();
+  const keyword = companySearch.value.trim();
+  const industry = industryFilter.value;
+  const city = cityFilter.value;
+  const state = stateFilter.value;
 
-  directoryStatus.textContent = "Searching companies...";
+  if (keyword.length < 2 && !industry && !city && !state) {
+    directoryStatus.textContent =
+      "Enter at least 2 characters or select a filter.";
+    return;
+  }
+
+  setLoading(searchBtn, true, "Searching...");
+  directoryStatus.textContent = "Searching approved companies...";
   searchResults.replaceChildren();
 
   try {
     let query = supabaseClient
       .from("india_companies")
       .select("*")
-      .eq("verification_status", "approved")
+      .eq("verification_status", "approved");
+
+    if (keyword.length >= 2) {
+      const safeKeyword = keyword.replace(/[%,_().]/g, " ").trim();
+
+      query = query.or(
+        "company_name.ilike.%" + safeKeyword +
+        "%,industry.ilike.%" + safeKeyword +
+        "%,city.ilike.%" + safeKeyword +
+        "%,state.ilike.%" + safeKeyword + "%"
+      );
+    }
+
+    if (industry) query = query.eq("industry", industry);
+    if (city) query = query.eq("city", city);
+    if (state) query = query.eq("state", state);
+
+    const { data, error } = await query
       .order("company_name", { ascending: true })
       .limit(100);
 
-    if (searchText) {
-      query = query.ilike("company_name", `%${searchText}%`);
-    }
-
-    if (industryFilter.value) {
-      query = query.eq("industry", industryFilter.value);
-    }
-
-    if (cityFilter.value) {
-      query = query.ilike("city", cityFilter.value);
-    }
-
-    if (stateFilter.value) {
-      query = query.ilike("state", stateFilter.value);
-    }
-
-    const { data, error } = await query;
-
     if (error) throw error;
 
-    if (!data || data.length === 0) {
-      directoryStatus.textContent =
-        "No matching approved companies found. Try different search terms.";
+    companyCount.textContent = data.length;
+
+    if (!data.length) {
+      directoryStatus.textContent = "No matching approved companies found.";
       return;
     }
 
     directoryStatus.textContent =
-      "Found " + data.length + " companies.";
+      "Showing " + data.length + " matching companies.";
 
     data.forEach(company => {
       searchResults.appendChild(createCompanyCard(company));
     });
 
   } catch (error) {
-    directoryStatus.textContent =
-      "Search failed: " + error.message;
+    directoryStatus.textContent = "Search error: " + error.message;
+  } finally {
+    setLoading(searchBtn, false);
   }
 }
 
 // 13. COMPANY CARDS
 
-function createCompanyCard(company, isSavedLead = false) {
+function createCompanyCard(company, saved = false) {
   const card = document.createElement("article");
   card.className = "company-card";
 
-  const heading = document.createElement("h3");
-  heading.textContent = company.company_name || "Company name unavailable";
+  const name = document.createElement("h4");
+  name.textContent = company.company_name || "Unnamed company";
 
   const industry = document.createElement("p");
   industry.textContent =
@@ -583,107 +623,110 @@ function createCompanyCard(company, isSavedLead = false) {
 
   const status = document.createElement("p");
   status.textContent =
-    "Company status: " + (company.company_status || "Not available");
+    "Status: " + (company.company_status || "Not specified");
 
-  const detailsButton = document.createElement("button");
-  detailsButton.type = "button";
-  detailsButton.textContent = "View Details";
-  detailsButton.addEventListener("click", () => {
-    showCompanyDetails(company);
-  });
+  const detailsBtn = document.createElement("button");
+  detailsBtn.textContent = "View Company Details";
+  detailsBtn.addEventListener("click", () => showCompanyDetails(company));
 
-  card.appendChild(heading);
-  card.appendChild(industry);
-  card.appendChild(location);
-  card.appendChild(status);
-  card.appendChild(detailsButton);
+  card.append(name, industry, location, status, detailsBtn);
 
-  if (!isSavedLead) {
-    const saveButton = document.createElement("button");
-    saveButton.type = "button";
-    saveButton.textContent = "Save Lead";
-    saveButton.addEventListener("click", () => {
-      saveLead(company.id, saveButton);
-    });
+  if (!saved) {
+    const saveBtn = document.createElement("button");
+    saveBtn.textContent = "Save Lead";
+    saveBtn.style.marginLeft = "8px";
+    saveBtn.style.background = "#0b806b";
 
-    card.appendChild(saveButton);
+    saveBtn.addEventListener("click", () => saveLead(company.id, saveBtn));
+
+    card.appendChild(saveBtn);
   }
 
   return card;
 }
 
-// 14. COMPANY DETAILS
+// 14. COMPANY DETAIL VIEW
 
 function showCompanyDetails(company) {
   companyDetailContent.replaceChildren();
 
-  const title = document.createElement("h2");
+  const title = document.createElement("h3");
+  title.id = "companyDetailTitle";
   title.textContent = company.company_name || "Company details";
 
   companyDetailContent.appendChild(title);
 
   const fields = [
-    ["CIN", company.cin],
-    ["Registration number", company.registration_number],
-    ["Legal structure", company.legal_structure],
-    ["Category", company.company_category],
     ["Industry", company.industry],
-    ["Description", company.business_description],
-    ["Company status", company.company_status],
-    ["Incorporation date", company.incorporation_date],
-    ["Registered address", company.registered_address],
+    ["CIN", company.cin],
+    ["Registration Number", company.registration_number],
+    ["Legal Structure", company.legal_structure],
+    ["Company Category", company.company_category],
+    ["Company Status", company.company_status],
+    ["Incorporation Date", company.incorporation_date],
+    ["Business Description", company.business_description],
+    ["Registered Address", company.registered_address],
     ["City", company.city],
     ["District", company.district],
     ["State", company.state],
     ["Pincode", company.pincode],
     ["Website", company.website],
     ["LinkedIn", company.linkedin_url],
-    ["Employee size", company.employee_size],
-    ["Annual turnover", company.annual_turnover_range],
-    ["Verification", company.verification_status]
+    ["Employee Size", company.employee_size],
+    ["Annual Turnover Range", company.annual_turnover_range],
+    ["Last Verified", company.last_verified_at]
   ];
 
   fields.forEach(([label, value]) => {
-    if (value) {
-      const paragraph = document.createElement("p");
-      paragraph.textContent = label + ": " + value;
-      companyDetailContent.appendChild(paragraph);
-    }
+    if (!value) return;
+
+    const paragraph = document.createElement("p");
+    paragraph.textContent = label + ": " + value;
+    companyDetailContent.appendChild(paragraph);
   });
 
-  if (companyDetailModal) {
-    companyDetailModal.style.display = "flex";
+  if (company.website) {
+    try {
+      const url = new URL(company.website);
+      if (url.protocol === "https:" || url.protocol === "http:") {
+        const link = document.createElement("a");
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Visit company website";
+        link.style.display = "inline-block";
+        link.style.marginTop = "12px";
+        companyDetailContent.appendChild(link);
+      }
+    } catch (_) {}
   }
+
+  const saveBtn = document.createElement("button");
+  saveBtn.className = "action-btn";
+  saveBtn.style.display = "block";
+  saveBtn.style.marginTop = "20px";
+  saveBtn.textContent = "Save This Lead";
+  saveBtn.addEventListener("click", () => saveLead(company.id, saveBtn));
+
+  companyDetailContent.appendChild(saveBtn);
+
+  companyDetailModal.style.display = "block";
 }
 
-const closeCompanyModalBtn = el("closeCompanyModalBtn");
+el("closeDetailBtn").addEventListener("click", () => {
+  companyDetailModal.style.display = "none";
+});
 
-if (closeCompanyModalBtn) {
-  closeCompanyModalBtn.addEventListener("click", () => {
+companyDetailModal.addEventListener("click", event => {
+  if (event.target === companyDetailModal) {
     companyDetailModal.style.display = "none";
-  });
-}
-
-if (companyDetailModal) {
-  companyDetailModal.addEventListener("click", event => {
-    if (event.target === companyDetailModal) {
-      companyDetailModal.style.display = "none";
-    }
-  });
-}
+  }
+});
 
 // 15. SAVE LEAD
 
 async function saveLead(companyId, button) {
-  if (!companyId) {
-    alert("Company ID is missing.");
-    return;
-  }
-
-  if (button) {
-    button.disabled = true;
-    button.textContent = "Saving...";
-  }
+  if (button) setLoading(button, true, "Saving...");
 
   try {
     const { data: userData, error: userError } =
@@ -694,7 +737,7 @@ async function saveLead(companyId, button) {
     const user = userData.user;
 
     if (!user) {
-      throw new Error("Please log in to save a company.");
+      throw new Error("Please log in again to save leads.");
     }
 
     const { error } = await supabaseClient
@@ -719,7 +762,6 @@ async function saveLead(companyId, button) {
       "Company saved to your leads successfully.";
 
     await refreshStatistics();
-
   } catch (error) {
     alert("Unable to save lead: " + error.message);
   } finally {
@@ -779,7 +821,6 @@ async function loadSavedLeads() {
       card.appendChild(leadInfo);
       savedLeadsResults.appendChild(card);
     });
-
   } catch (error) {
     savedLeadsStatus.textContent =
       "Unable to load saved leads: " + error.message;
@@ -814,7 +855,6 @@ async function refreshStatistics() {
     followupCount.textContent = leads.filter(lead =>
       lead.follow_up_date && lead.follow_up_date <= today
     ).length;
-
   } catch (error) {
     console.error("Statistics error:", error.message);
   }
@@ -870,6 +910,11 @@ function clearProfessionalProfileForm() {
   el("profileDiscoveryEnabled").checked = true;
 
   setSelectedMeetingTypes([]);
+  selectedProfilePhoto = null;
+  savedProfilePhotoPath = null;
+  if (profilePhotoInput) profilePhotoInput.value = "";
+  if (profilePhotoPreview) profilePhotoPreview.removeAttribute("src");
+  if (profilePhotoStatus) profilePhotoStatus.textContent = "Add a clear professional photograph.";
 
   setProfileStatus(
     "No professional profile found. Complete the form and save your profile."
@@ -945,6 +990,37 @@ async function loadProfessionalProfile() {
 
     setSelectedMeetingTypes(profile.preferred_meeting_types);
 
+    selectedProfilePhoto = null;
+    savedProfilePhotoPath = profile.profile_photo_url || null;
+    if (profilePhotoInput) profilePhotoInput.value = "";
+
+    if (profilePhotoPreview) {
+      if (savedProfilePhotoPath) {
+        const { data: photoData, error: photoError } =
+          await supabaseClient.storage
+            .from(PROFILE_PHOTO_BUCKET)
+            .createSignedUrl(savedProfilePhotoPath, 3600);
+
+        if (photoError) {
+          console.warn(
+            "Could not create profile photo preview URL:",
+            photoError.message
+          );
+          profilePhotoPreview.removeAttribute("src");
+        } else {
+          profilePhotoPreview.src = photoData.signedUrl;
+        }
+      } else {
+        profilePhotoPreview.removeAttribute("src");
+      }
+    }
+
+    if (profilePhotoStatus) {
+      profilePhotoStatus.textContent = savedProfilePhotoPath
+        ? "Your saved profile picture is loaded."
+        : "No profile picture uploaded yet.";
+    }
+
     const verificationMessage =
       profile.verification_status === "approved"
         ? "Approved"
@@ -968,6 +1044,69 @@ async function loadProfessionalProfile() {
   }
 }
 
+// Profile picture selection and local preview
+
+if (profilePhotoInput) {
+  profilePhotoInput.addEventListener("change", () => {
+    const file = profilePhotoInput.files && profilePhotoInput.files[0];
+    if (!file) return;
+
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+    if (!allowedTypes.includes(file.type)) {
+      profilePhotoInput.value = "";
+      selectedProfilePhoto = null;
+
+      if (profilePhotoStatus) {
+        profilePhotoStatus.textContent =
+          "Please choose a JPG, PNG or WEBP image.";
+      }
+
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      profilePhotoInput.value = "";
+      selectedProfilePhoto = null;
+
+      if (profilePhotoStatus) {
+        profilePhotoStatus.textContent =
+          "Image must be 5 MB or smaller.";
+      }
+
+      return;
+    }
+
+    selectedProfilePhoto = file;
+
+    if (profilePhotoPreview) {
+      const localPreviewUrl = URL.createObjectURL(file);
+      profilePhotoPreview.src = localPreviewUrl;
+      profilePhotoPreview.onload = () =>
+        URL.revokeObjectURL(localPreviewUrl);
+    }
+
+    if (profilePhotoStatus) {
+      profilePhotoStatus.textContent =
+        "Photo selected. Tap Save Professional Profile to upload and save it.";
+    }
+  });
+}
+
+// Create a temporary secure URL after the profile row exists.
+
+async function getProfilePhotoUrl(path) {
+  if (!path) return "";
+
+  const { data, error } = await supabaseClient.storage
+    .from(PROFILE_PHOTO_BUCKET)
+    .createSignedUrl(path, 3600);
+
+  if (error) throw error;
+
+  return data.signedUrl;
+}
+
 // Save or update the logged-in member's profile
 
 if (professionalProfileForm) {
@@ -983,7 +1122,10 @@ if (professionalProfileForm) {
     }
 
     if (!accountType) {
-      setProfileStatus("Please select your primary account type.", true);
+      setProfileStatus(
+        "Please select your primary account type.",
+        true
+      );
       return;
     }
 
@@ -1001,11 +1143,54 @@ if (professionalProfileForm) {
       const user = userData.user;
 
       if (!user) {
-        throw new Error("Your session has expired. Please log in again.");
+        throw new Error(
+          "Your session has expired. Please log in again."
+        );
+      }
+
+      // Upload a newly selected photo first.
+      // The database stores only its storage path.
+
+      let photoPathToSave = savedProfilePhotoPath;
+
+      if (selectedProfilePhoto) {
+        const extension = selectedProfilePhoto.name
+          .split(".")
+          .pop()
+          .toLowerCase();
+
+        const safeExtension = [
+          "jpg",
+          "jpeg",
+          "png",
+          "webp"
+        ].includes(extension) ? extension : "jpg";
+
+        const filePath =
+          user.id + "/profile-" + Date.now() + "." + safeExtension;
+
+        if (profilePhotoStatus) {
+          profilePhotoStatus.textContent =
+            "Uploading your profile picture...";
+        }
+
+        const { error: uploadError } =
+          await supabaseClient.storage
+            .from(PROFILE_PHOTO_BUCKET)
+            .upload(filePath, selectedProfilePhoto, {
+              cacheControl: "3600",
+              upsert: false,
+              contentType: selectedProfilePhoto.type
+            });
+
+        if (uploadError) throw uploadError;
+
+        photoPathToSave = filePath;
       }
 
       const profileData = {
         full_name: fullName,
+        profile_photo_url: photoPathToSave || null,
 
         professional_designation:
           el("profileDesignation").value.trim() || null,
@@ -1058,13 +1243,13 @@ if (professionalProfileForm) {
       if (checkError) throw checkError;
 
       if (existingProfile) {
-
         // Update the existing profile
 
-        const { error: updateError } = await supabaseClient
-          .from("disha_professional_profiles")
-          .update(profileData)
-          .eq("user_id", user.id);
+        const { error: updateError } =
+          await supabaseClient
+            .from("disha_professional_profiles")
+            .update(profileData)
+            .eq("user_id", user.id);
 
         if (updateError) throw updateError;
 
@@ -1073,17 +1258,17 @@ if (professionalProfileForm) {
         );
 
       } else {
-
         // Create a new profile
 
-        const { error: insertError } = await supabaseClient
-          .from("disha_professional_profiles")
-          .insert({
-            ...profileData,
-            user_id: user.id,
-            verification_status: "pending",
-            account_status: "active"
-          });
+        const { error: insertError } =
+          await supabaseClient
+            .from("disha_professional_profiles")
+            .insert({
+              ...profileData,
+              user_id: user.id,
+              verification_status: "pending",
+              account_status: "active"
+            });
 
         if (insertError) throw insertError;
 
@@ -1092,8 +1277,29 @@ if (professionalProfileForm) {
         );
       }
 
+      savedProfilePhotoPath = photoPathToSave;
+      selectedProfilePhoto = null;
+
+      if (profilePhotoInput) {
+        profilePhotoInput.value = "";
+      }
+
+      if (savedProfilePhotoPath && profilePhotoPreview) {
+        profilePhotoPreview.src =
+          await getProfilePhotoUrl(savedProfilePhotoPath);
+      }
+
+      if (profilePhotoStatus) {
+        profilePhotoStatus.textContent = savedProfilePhotoPath
+          ? "Profile picture uploaded and saved successfully."
+          : "No profile picture uploaded.";
+      }
+
     } catch (error) {
-      console.error("Professional profile saving error:", error);
+      console.error(
+        "Professional profile saving error:",
+        error
+      );
 
       setProfileStatus(
         "Unable to save profile: " + error.message,
@@ -1104,10 +1310,156 @@ if (professionalProfileForm) {
       setLoading(button, false);
     }
   });
+
 } else {
   console.warn(
     "Professional profile form not found. Check index.html for id=professionalProfileForm."
   );
+}
+
+// Profile preview: show the information currently saved/entered in the form.
+
+function addPreviewText(parent, text, className) {
+  const node = document.createElement("p");
+
+  if (className) node.className = className;
+
+  node.textContent = text || "";
+  parent.appendChild(node);
+
+  return node;
+}
+
+function addPreviewSection(parent, heading, value) {
+  if (!value) return;
+
+  const section = document.createElement("div");
+  section.className = "public-profile-section";
+
+  const title = document.createElement("h4");
+  title.textContent = heading;
+
+  const body = document.createElement("p");
+  body.textContent = value;
+
+  section.append(title, body);
+  parent.appendChild(section);
+}
+
+async function showProfilePreview() {
+  if (!profilePreviewPanel || !profilePreviewContent) return;
+
+  profilePreviewContent.replaceChildren();
+
+  profilePreviewPrivacyNote.textContent =
+    el("profileVisibility").value === "public" &&
+    el("profileDiscoveryEnabled").checked
+      ? "Your profile is set to Public and discovery is enabled. This preview shows the profile information you have entered."
+      : "Your profile is currently private or discovery is disabled. Other users may not be able to discover it.";
+
+  const card = document.createElement("div");
+  card.className = "public-profile-card";
+
+  const cover = document.createElement("div");
+  cover.className = "public-profile-cover";
+
+  const main = document.createElement("div");
+  main.className = "public-profile-main";
+
+  const photo = document.createElement("img");
+  photo.className = "public-profile-photo";
+  photo.alt = "Professional profile photo";
+
+  if (profilePhotoPreview && profilePhotoPreview.src) {
+    photo.src = profilePhotoPreview.src;
+  }
+
+  const name = document.createElement("h3");
+  name.textContent =
+    el("profileFullName").value.trim() || "Your Name";
+
+  const designation = el("profileDesignation").value.trim();
+  const accountType = el("profileAccountType").value;
+  const company = el("profileCompany").value.trim();
+
+  const cityState = [
+    el("profileCity").value.trim(),
+    el("profileState").value.trim()
+  ].filter(Boolean).join(", ");
+
+  addPreviewText(
+    main,
+    [designation, accountType, company]
+      .filter(Boolean)
+      .join(" • "),
+    "public-profile-meta"
+  );
+
+  addPreviewText(
+    main,
+    cityState,
+    "public-profile-meta"
+  );
+
+  main.prepend(name);
+  main.prepend(photo);
+
+  card.append(cover, main);
+
+  addPreviewSection(
+    main,
+    "About",
+    el("profileIntroduction").value.trim()
+  );
+
+  addPreviewSection(
+    main,
+    "Skills and Expertise",
+    el("profileSkills").value.trim()
+  );
+
+  addPreviewSection(
+    main,
+    "Professional Interests",
+    el("profileInterests").value.trim()
+  );
+
+  addPreviewSection(
+    main,
+    "Preferred Meeting Types",
+    getSelectedMeetingTypes().join(", ")
+  );
+
+  profilePreviewContent.appendChild(card);
+
+  profilePreviewPanel.style.display = "block";
+
+  profilePreviewPanel.scrollIntoView({
+    behavior: "smooth",
+    block: "start"
+  });
+}
+
+if (viewMyProfileBtn) {
+  viewMyProfileBtn.addEventListener(
+    "click",
+    showProfilePreview
+  );
+}
+
+if (backToEditProfileBtn) {
+  backToEditProfileBtn.addEventListener("click", () => {
+    if (profilePreviewPanel) {
+      profilePreviewPanel.style.display = "none";
+    }
+
+    if (professionalProfileForm) {
+      professionalProfileForm.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
+    }
+  });
 }
 
 // 19. INITIAL READY MESSAGE
