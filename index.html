@@ -5,8 +5,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#102a43">
-  <title>Disha Business Navigator</title>
-  <meta name="description" content="Find businesses, discover opportunities and grow faster with Disha Business Navigator.">
+  <title>Disha Professional Connect & Business Navigator</title>
+  <meta name="description" content="Discover professionals, build business connections, meet with purpose and explore Indian companies with Disha.">
 
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -102,81 +102,6 @@
     }
 
     .section-card h3 { margin-bottom: 9px; color: #102a43; }
-    
-.profile-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 18px;
-}
-
-.profile-field {
-  margin-bottom: 4px;
-}
-
-.profile-field.wide {
-  grid-column: 1 / -1;
-}
-
-.profile-field label {
-  display: block;
-  font-size: 13px;
-  font-weight: bold;
-  margin-bottom: 7px;
-  color: #334e68;
-}
-
-.profile-field input,
-.profile-field select,
-.profile-field textarea {
-  width: 100%;
-  padding: 12px;
-  border: 1px solid #d9e2ec;
-  border-radius: 8px;
-  font-size: 14px;
-  font-family: Arial, sans-serif;
-  color: #172b4d;
-  background: white;
-}
-
-.profile-field textarea {
-  min-height: 100px;
-  resize: vertical;
-}
-
-.profile-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 8px;
-}
-
-.profile-options label {
-  font-size: 13px;
-  font-weight: normal;
-}
-
-.profile-options input {
-  width: auto;
-  margin-right: 5px;
-}
-
-.profile-status {
-  margin-top: 14px;
-  font-size: 13px;
-  line-height: 1.6;
-  color: #087eaf;
-}
-
-@media (max-width: 600px) {
-  .profile-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .profile-field.wide {
-    grid-column: auto;
-  }
-}
     .section-card > p { color: #627d98; line-height: 1.6; font-size: 14px; }
 
     .main-nav {
@@ -242,6 +167,73 @@
       background: #f8fafc;
     }
 
+    .profile-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .profile-field { margin-bottom: 4px; }
+    .profile-field.wide { grid-column: 1 / -1; }
+
+    .profile-field label {
+      display: block;
+      font-size: 13px;
+      font-weight: bold;
+      margin-bottom: 7px;
+      color: #334e68;
+    }
+
+    .profile-field input,
+    .profile-field select,
+    .profile-field textarea {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #d9e2ec;
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: Arial, sans-serif;
+      color: #172b4d;
+      background: white;
+    }
+
+    .profile-field textarea {
+      min-height: 100px;
+      resize: vertical;
+    }
+
+    .profile-field small {
+      display: block;
+      color: #829ab1;
+      font-size: 12px;
+      margin-top: 6px;
+    }
+
+    .profile-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 8px;
+    }
+
+    .profile-options label {
+      font-size: 13px;
+      font-weight: normal;
+    }
+
+    .profile-options input {
+      width: auto;
+      margin-right: 5px;
+    }
+
+    .profile-status {
+      margin-top: 14px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #087eaf;
+    }
+
     .detail-modal {
       display: none; position: fixed; inset: 0; z-index: 1000;
       background: rgba(16,42,67,.65); padding: 18px;
@@ -276,6 +268,8 @@
       .filter-grid .wide { grid-column: auto; }
       .section-card { padding: 17px; }
       .main-nav button { flex: 1; padding: 11px 8px; font-size: 13px; }
+      .profile-grid { grid-template-columns: 1fr; }
+      .profile-field.wide { grid-column: auto; }
     }
   </style>
 </head>
@@ -284,8 +278,8 @@
 
 <header>
   <div>
-    <div class="brand">DISHA <span>BUSINESS NAVIGATOR</span></div>
-    <div class="tagline">Find Businesses. Discover Opportunities. Grow Faster.</div>
+    <div class="brand">DISHA <span>PROFESSIONAL CONNECT</span></div>
+    <div class="tagline">Discover Professionals. Build Connections. Meet with Purpose.</div>
   </div>
   <button id="logoutBtn" class="logout-btn" style="display:none;">Log out</button>
 </header>
@@ -295,8 +289,8 @@
   <!-- LOGIN AND REGISTRATION -->
   <section id="authSection">
     <div class="welcome">
-      <h1>Your Business Growth Starts Here</h1>
-      <p>Discover Indian companies, find business opportunities and organise your sales pipeline.</p>
+      <h1>Your Professional Growth Starts Here</h1>
+      <p>Discover professionals, build meaningful business connections and explore opportunities.</p>
     </div>
 
     <div class="auth-card">
@@ -344,8 +338,8 @@
   <section id="appSection">
 
     <div class="dashboard-heading">
-      <h2>Welcome to Disha Business Navigator</h2>
-      <p>Your business discovery and sales workspace.</p>
+      <h2>Welcome to Disha Professional Connect</h2>
+      <p>Your professional networking and business discovery workspace.</p>
     </div>
 
     <div class="stats">
@@ -367,13 +361,14 @@
       <button type="button" id="navDashboard" class="active">Dashboard</button>
       <button type="button" id="navDirectory">Company Directory</button>
       <button type="button" id="navSavedLeads">My Saved Leads</button>
+      <button type="button" id="navProfile">My Professional Profile</button>
     </nav>
 
     <!-- DASHBOARD VIEW -->
     <section id="dashboardView">
       <div class="section-card">
-        <h3>Welcome to your business workspace</h3>
-        <p>Explore the Indian company directory, discover potential business opportunities and save companies to your personal sales pipeline.</p>
+        <h3>Welcome to your professional workspace</h3>
+        <p>Build your professional identity, discover companies, connect with professionals and organise your business opportunities.</p>
         <div class="search-actions">
           <button type="button" class="action-btn" id="goToDirectoryBtn">Explore Companies</button>
           <button type="button" class="secondary-btn" id="goToSavedLeadsBtn">View Saved Leads</button>
@@ -382,9 +377,9 @@
 
       <div class="section-card">
         <h3>Getting started</h3>
-        <p>1. Search for a company by name or location.</p>
-        <p>2. Apply industry, city and state filters.</p>
-        <p>3. Open a company profile to review available details.</p>
+        <p>1. Create your professional profile.</p>
+        <p>2. Explore the Indian company directory.</p>
+        <p>3. Discover business and professional opportunities.</p>
         <p>4. Save relevant companies to your sales workspace.</p>
       </div>
     </section>
@@ -446,6 +441,128 @@
       </div>
     </section>
 
+    <!-- PROFESSIONAL PROFILE VIEW -->
+    <section id="profileView" style="display:none;">
+      <div class="section-card">
+        <h3>My Professional Profile</h3>
+        <p>Create your professional identity and help others discover you for meaningful business and professional meetings.</p>
+
+        <form id="professionalProfileForm">
+
+          <div class="profile-grid">
+
+            <div class="profile-field wide">
+              <label for="profileFullName">Full Name *</label>
+              <input id="profileFullName" type="text" required maxlength="100" placeholder="Your full name">
+            </div>
+
+            <div class="profile-field">
+              <label for="profileDesignation">Professional Designation</label>
+              <input id="profileDesignation" type="text" maxlength="120" placeholder="Example: Founder, HR Manager">
+            </div>
+
+            <div class="profile-field">
+              <label for="profileAccountType">Primary Account Type *</label>
+              <select id="profileAccountType" required>
+                <option value="">Select account type</option>
+                <option>Business Owner / Founder</option>
+                <option>CEO / Managing Director</option>
+                <option>Employee / Executive</option>
+                <option>Sales Professional</option>
+                <option>Freelancer</option>
+                <option>Consultant</option>
+                <option>Recruiter / HR Professional</option>
+                <option>Investor</option>
+                <option>Vendor / Service Provider</option>
+                <option>Other Professional</option>
+              </select>
+            </div>
+
+            <div class="profile-field">
+              <label for="profileIndustry">Industry</label>
+              <input id="profileIndustry" type="text" maxlength="120" placeholder="Example: IT, HR, Manufacturing">
+            </div>
+
+            <div class="profile-field">
+              <label for="profileCompany">Company Name</label>
+              <input id="profileCompany" type="text" maxlength="150" placeholder="Your company or organisation">
+            </div>
+
+            <div class="profile-field">
+              <label for="profileCity">City</label>
+              <input id="profileCity" type="text" maxlength="100" placeholder="Your city">
+            </div>
+
+            <div class="profile-field">
+              <label for="profileState">State</label>
+              <input id="profileState" type="text" maxlength="100" placeholder="Your state">
+            </div>
+
+            <div class="profile-field wide">
+              <label for="profileSkills">Skills and Expertise</label>
+              <input id="profileSkills" type="text" placeholder="Example: Sales, Marketing, Recruitment">
+              <small>Separate skills with commas.</small>
+            </div>
+
+            <div class="profile-field wide">
+              <label for="profileIntroduction">Professional Introduction</label>
+              <textarea id="profileIntroduction" maxlength="1000" placeholder="Tell others about your professional experience, expertise and goals."></textarea>
+            </div>
+
+            <div class="profile-field wide">
+              <label>Preferred Meeting Types</label>
+              <div class="profile-options">
+                <label><input type="checkbox" name="profileMeetingType" value="Business Development"> Business Development</label>
+                <label><input type="checkbox" name="profileMeetingType" value="Sales"> Sales</label>
+                <label><input type="checkbox" name="profileMeetingType" value="Recruitment"> Recruitment</label>
+                <label><input type="checkbox" name="profileMeetingType" value="Consulting"> Consulting</label>
+                <label><input type="checkbox" name="profileMeetingType" value="Partnerships"> Partnerships</label>
+                <label><input type="checkbox" name="profileMeetingType" value="Investment"> Investment</label>
+                <label><input type="checkbox" name="profileMeetingType" value="Networking"> Networking</label>
+                <label><input type="checkbox" name="profileMeetingType" value="Vendor Meetings"> Vendor Meetings</label>
+              </div>
+            </div>
+
+            <div class="profile-field wide">
+              <label for="profileInterests">Professional Interests</label>
+              <input id="profileInterests" type="text" placeholder="Example: Startups, Technology, Business Growth">
+              <small>Separate interests with commas.</small>
+            </div>
+
+            <div class="profile-field">
+              <label for="profileVisibility">Profile Visibility</label>
+              <select id="profileVisibility">
+                <option value="public">Public</option>
+                <option value="private">Private</option>
+              </select>
+            </div>
+
+            <div class="profile-field">
+              <label>Discovery Preference</label>
+              <div class="profile-options">
+                <label>
+                  <input id="profileDiscoveryEnabled" type="checkbox" checked>
+                  Allow my profile in professional discovery
+                </label>
+              </div>
+            </div>
+
+          </div>
+
+          <div class="search-actions">
+            <button type="submit" id="saveProfessionalProfileBtn" class="action-btn">
+              Save Professional Profile
+            </button>
+          </div>
+
+          <p id="professionalProfileStatus" class="profile-status">
+            Complete your profile and save your professional details.
+          </p>
+
+        </form>
+      </div>
+    </section>
+
   </section>
 </main>
 
@@ -458,7 +575,7 @@
 </div>
 
 <footer>
-  © 2026 Disha Business Navigator. All rights reserved.
+  © 2026 Disha Professional Connect & Business Navigator. All rights reserved.
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
