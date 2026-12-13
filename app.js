@@ -1933,3 +1933,414 @@ console.log(
 
   console.log("Disha Discover Professionals screen initialized.");
 })();
+
+// ============================================
+// 21. INCOMING CONNECTION REQUESTS
+// ============================================
+
+(function setupIncomingConnectionRequests() {
+  const mainNav = document.querySelector(".main-nav");
+
+  if (!mainNav) {
+    console.error("Main navigation not found.");
+    return;
+  }
+
+  // Create navigation button
+  const requestsNavButton = document.createElement("button");
+  requestsNavButton.type = "button";
+  requestsNavButton.id = "navIncomingRequests";
+  requestsNavButton.textContent = "Incoming Requests";
+
+  const profileButton = document.getElementById("navProfile");
+
+  if (profileButton) {
+    mainNav.insertBefore(requestsNavButton, profileButton);
+  } else {
+    mainNav.appendChild(requestsNavButton);
+  }
+
+  // Create requests page
+  const requestsView = document.createElement("section");
+  requestsView.id = "incomingRequestsView";
+  requestsView.style.display = "none";
+
+  requestsView.innerHTML = `
+    <div class="section-card">
+      <h3>Incoming Connection Requests</h3>
+      <p>Review professionals who want to connect with you.</p>
+
+      <button type="button" id="refreshIncomingRequests">
+        Refresh Requests
+      </button>
+
+      <p id="incomingRequestsStatus" class="status-note">
+        Loading requests...
+      </p>
+
+      <div id="incomingRequestsResults" class="results-grid"></div>
+    </div>
+  `;
+
+  const dashboardView = document.getElementById("dashboardView");
+
+  if (dashboardView && dashboardView.parentNode) {
+    dashboardView.parentNode.insertBefore(
+      requestsView,
+      dashboardView
+    );
+  } else {
+    appSection.appendChild(requestsView);
+  }
+
+  // Add the new page to the existing navigation system
+  views.incomingRequests = requestsView;
+  navButtons.incomingRequests = requestsNavButton;
+
+  const statusElement = requestsView.querySelector(
+    "#incomingRequestsStatus"
+  );
+
+  const resultsElement = requestsView.querySelector(
+    "#incomingRequestsResults"
+  );
+
+  const refreshButton = requestsView.querySelector(
+    "#refreshIncomingRequests"
+  );
+
+  // Navigation
+  requestsNavButton.addEventListener("click", event => {
+    event.preventDefault();
+
+    showView("incomingRequests");
+    loadIncomingConnectionRequests();
+  });
+
+  // Card styling
+  const style = document.createElement("style");
+
+  style.textContent = `
+    .disha-incoming-request-card {
+      background: #ffffff;
+      border: 1px solid #dce5ee;
+      border-radius: 14px;
+      padding: 18px;
+      margin: 12px 0;
+      box-shadow: 0 4px 14px rgba(16,42,67,.06);
+    }
+
+    .disha-incoming-request-card h4 {
+      color: #102a43;
+      margin-bottom: 8px;
+    }
+
+    .disha-incoming-request-card p {
+      color: #486581;
+      font-size: 14px;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+
+    .disha-request-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .disha-request-actions button {
+      flex: 1;
+      border: 0;
+      border-radius: 8px;
+      padding: 11px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .disha-accept-request {
+      background: #087eaf;
+      color: white;
+    }
+
+    .disha-decline-request {
+      background: #f2f4f7;
+      color: #334e68;
+    }
+  `;
+
+  document.head.appendChild(style);
+
+  // Safely create text fields
+  function addRequestText(card, label, value) {
+    if (!value) return;
+
+    const paragraph = document.createElement("p");
+    paragraph.textContent = label + ": " + value;
+    card.appendChild(paragraph);
+  }
+
+  // Load incoming requests
+  async function loadIncomingConnectionRequests() {
+    statusElement.textContent = "Loading incoming requests...";
+    resultsElement.replaceChildren();
+
+    try {
+      const { data: userData, error: userError } =
+        await supabaseClient.auth.getUser();
+
+      if (userError) throw userError;
+
+      const currentUser = userData.user;
+
+      if (!currentUser) {
+        throw new Error("Please log in again.");
+      }
+
+      const { data: requests, error: requestError } =
+        await supabaseClient
+          .from("disha_connection_requests")
+          .select(`
+            id,
+            requester_id,
+            recipient_id,
+            status,
+            created_at
+          `)
+          .eq("recipient_id", currentUser.id)
+          .eq("status", "pending")
+          .order("created_at", { ascending: false });
+
+      if (requestError) throw requestError;
+
+      if (!requests || requests.length === 0) {
+        statusElement.textContent =
+          "You have no pending incoming connection requests.";
+        return;
+      }
+
+      // Load sender profiles
+      const senderIds = requests.map(request => request.requester_id);
+
+      const { data: profiles, error: profileError } =
+        await supabaseClient
+          .from("disha_professional_profiles")
+          .select(`
+            user_id,
+            full_name,
+            profile_photo_url,
+            professional_designation,
+            account_type,
+            industry,
+            company_name,
+            city,
+            state,
+            skills,
+            professional_introduction
+          `)
+          .in("user_id", senderIds);
+
+      if (profileError) throw profileError;
+
+      const profileMap = new Map(
+        (profiles || []).map(profile => [
+          profile.user_id,
+          profile
+        ])
+      );
+
+      statusElement.textContent =
+        "You have " + requests.length +
+        " pending incoming connection request(s).";
+
+      requests.forEach(request => {
+        const profile = profileMap.get(request.requester_id);
+
+        const card = document.createElement("article");
+        card.className = "disha-incoming-request-card";
+
+        const heading = document.createElement("h4");
+        heading.textContent =
+          profile?.full_name || "Professional";
+        card.appendChild(heading);
+
+        if (profile) {
+          addRequestText(
+            card,
+            "Designation",
+            profile.professional_designation
+          );
+
+          addRequestText(
+            card,
+            "Account type",
+            profile.account_type
+          );
+
+          addRequestText(
+            card,
+            "Company",
+            profile.company_name
+          );
+
+          addRequestText(
+            card,
+            "Industry",
+            profile.industry
+          );
+
+          addRequestText(
+            card,
+            "Location",
+            [profile.city, profile.state]
+              .filter(Boolean)
+              .join(", ")
+          );
+
+          addRequestText(
+            card,
+            "Introduction",
+            profile.professional_introduction
+          );
+
+          addRequestText(
+            card,
+            "Skills",
+            Array.isArray(profile.skills)
+              ? profile.skills.join(", ")
+              : ""
+          );
+
+          // Secure profile photo
+          if (profile.profile_photo_url) {
+            const photo = document.createElement("img");
+
+            photo.alt = "Professional photograph";
+            photo.style.width = "76px";
+            photo.style.height = "76px";
+            photo.style.objectFit = "cover";
+            photo.style.borderRadius = "50%";
+            photo.style.display = "block";
+            photo.style.marginBottom = "12px";
+
+            supabaseClient.storage
+              .from(PROFILE_PHOTO_BUCKET)
+              .createSignedUrl(profile.profile_photo_url, 3600)
+              .then(({ data, error }) => {
+                if (!error && data?.signedUrl) {
+                  photo.src = data.signedUrl;
+                }
+              });
+
+            card.prepend(photo);
+          }
+        } else {
+          addRequestText(
+            card,
+            "Information",
+            "The sender's professional profile could not be loaded."
+          );
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "disha-request-actions";
+
+        const acceptButton = document.createElement("button");
+        acceptButton.type = "button";
+        acceptButton.className = "disha-accept-request";
+        acceptButton.textContent = "Accept";
+
+        const declineButton = document.createElement("button");
+        declineButton.type = "button";
+        declineButton.className = "disha-decline-request";
+        declineButton.textContent = "Reject";
+
+        async function updateRequest(newStatus, button) {
+          acceptButton.disabled = true;
+          declineButton.disabled = true;
+          button.textContent = "Please wait...";
+
+          try {
+            const { data: userResult, error: authError } =
+              await supabaseClient.auth.getUser();
+
+            if (authError) throw authError;
+
+            const user = userResult.user;
+
+            if (!user) {
+              throw new Error("Please log in again.");
+            }
+
+            const { data: updatedRows, error: updateError } =
+              await supabaseClient
+                .from("disha_connection_requests")
+                .update({
+                  status: newStatus
+                })
+                .eq("id", request.id)
+                .eq("recipient_id", user.id)
+                .eq("status", "pending")
+                .select("id,status");
+
+            if (updateError) throw updateError;
+
+            if (!updatedRows || updatedRows.length === 0) {
+              throw new Error(
+                "Request was not updated. It may already have been handled."
+              );
+            }
+
+            card.remove();
+
+            statusElement.textContent =
+              newStatus === "accepted"
+                ? "Connection request accepted successfully."
+                : "Connection request declined.";
+
+            if (!resultsElement.children.length) {
+              statusElement.textContent +=
+                " No more pending requests.";
+            }
+
+          } catch (error) {
+            console.error("Request update error:", error);
+
+            statusElement.textContent =
+              "Unable to update request: " + error.message;
+
+            acceptButton.disabled = false;
+            declineButton.disabled = false;
+
+            button.textContent =
+              newStatus === "accepted" ? "Accept" : "Reject";
+          }
+        }
+
+        acceptButton.addEventListener("click", () => {
+          updateRequest("accepted", acceptButton);
+        });
+
+        declineButton.addEventListener("click", () => {
+          updateRequest("declined", declineButton);
+        });
+
+        actions.append(acceptButton, declineButton);
+        card.appendChild(actions);
+
+        resultsElement.appendChild(card);
+      });
+
+    } catch (error) {
+      console.error("Incoming requests error:", error);
+
+      statusElement.textContent =
+        "Unable to load incoming requests: " + error.message;
+    }
+  }
+
+  refreshButton.addEventListener("click", () => {
+    loadIncomingConnectionRequests();
+  });
+
+  console.log("Disha Incoming Requests screen initialized.");
+})();
