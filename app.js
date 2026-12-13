@@ -1,4 +1,3 @@
-
 /* ============================================
    DISHA PROFESSIONAL CONNECT
    Dashboard, Company Directory, Saved Leads
@@ -648,7 +647,7 @@ function createCompanyCard(company, saved = false) {
 // 14. COMPANY DETAIL VIEW
 
 function showCompanyDetails(company) {
-  companyDetailContent.replaceChildren();
+     companyDetailContent.replaceChildren();
 
   const title = document.createElement("h3");
   title.id = "companyDetailTitle";
@@ -1316,7 +1315,6 @@ if (professionalProfileForm) {
     "Professional profile form not found. Check index.html for id=professionalProfileForm."
   );
 }
-
 // Profile preview: show the information currently saved/entered in the form.
 
 function addPreviewText(parent, text, className) {
@@ -1351,11 +1349,13 @@ async function showProfilePreview() {
 
   profilePreviewContent.replaceChildren();
 
-  profilePreviewPrivacyNote.textContent =
-    el("profileVisibility").value === "public" &&
-    el("profileDiscoveryEnabled").checked
-      ? "Your profile is set to Public and discovery is enabled. This preview shows the profile information you have entered."
-      : "Your profile is currently private or discovery is disabled. Other users may not be able to discover it.";
+  if (profilePreviewPrivacyNote) {
+    profilePreviewPrivacyNote.textContent =
+      el("profileVisibility").value === "public" &&
+      el("profileDiscoveryEnabled").checked
+        ? "Your profile is set to Public and discovery is enabled. This preview shows the profile information you have entered."
+        : "Your profile is currently private or discovery is disabled. Other users may not be able to discover it.";
+  }
 
   const card = document.createElement("div");
   card.className = "public-profile-card";
@@ -1536,18 +1536,37 @@ console.log(
   views.discover = discoverView;
   navButtons.discover = discoverNavButton;
 
-  // Load profiles whenever Discover is opened
-  const originalShowView = showView;
+  // Open Discover directly. This avoids relying on an older navigation
+  // listener and ensures the dynamically-created view is displayed.
+  discoverNavButton.addEventListener("click", event => {
+    event.preventDefault();
+    event.stopPropagation();
 
-  showView = function(viewName) {
-    originalShowView(viewName);
+    Object.values(views).forEach(section => {
+      if (section) section.style.display = "none";
+    });
 
-    if (viewName === "discover") {
-      loadDishaDiscoverProfiles();
+    discoverView.style.display = "block";
+
+    Object.values(navButtons).forEach(button => {
+      if (button) {
+        button.classList.remove("active");
+        button.setAttribute("aria-current", "false");
+      }
+    });
+
+    discoverNavButton.classList.add("active");
+    discoverNavButton.setAttribute("aria-current", "page");
+
+    try {
+      localStorage.setItem(PROFILE_PAGE_KEY, "discover");
+    } catch (storageError) {
+      console.warn("Could not remember Discover page:", storageError);
     }
-  };
 
-  bindNavigationButton(discoverNavButton, "discover");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    loadDishaDiscoverProfiles();
+  });
 
   // Discovery card styling
   const discoveryStyle = document.createElement("style");
