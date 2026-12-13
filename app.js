@@ -2344,3 +2344,442 @@ console.log(
 
   console.log("Disha Incoming Requests screen initialized.");
 })();
+
+/* ============================================
+   22. DISHA CONNECTIONS CENTRE
+   Incoming, Sent, Accepted and Activity
+   ============================================ */
+
+(function setupDishaConnectionsCentre() {
+  const mainNav = document.querySelector(".main-nav");
+  if (!mainNav) return;
+
+  // Hide the old standalone Incoming Requests button.
+  const oldRequestsButton = document.getElementById(
+    "navIncomingRequests"
+  );
+
+  if (oldRequestsButton) {
+    oldRequestsButton.style.display = "none";
+  }
+
+  // Create Connections navigation button.
+  const navButton = document.createElement("button");
+  navButton.type = "button";
+  navButton.id = "navConnections";
+  navButton.textContent = "Connections";
+
+  const discoverButton = document.getElementById("navDiscover");
+
+  if (discoverButton) {
+    mainNav.insertBefore(navButton, discoverButton);
+  } else {
+    mainNav.appendChild(navButton);
+  }
+
+  // Create Connections page.
+  const page = document.createElement("section");
+  page.id = "connectionsView";
+  page.style.display = "none";
+
+  page.innerHTML = `
+    <div class="section-card">
+      <h3>My Professional Network</h3>
+      <p>Manage your professional connections and networking activity.</p>
+
+      <button type="button" id="findNewConnections"
+        style="background:#087eaf;color:white;margin:10px 0;">
+        + Find New Connections
+      </button>
+
+      <div id="connectionTabs"
+        style="display:flex;flex-wrap:wrap;gap:8px;margin:15px 0;">
+        <button type="button" data-tab="incoming">Incoming Requests</button>
+        <button type="button" data-tab="connections">My Connections</button>
+        <button type="button" data-tab="sent">Sent Requests</button>
+        <button type="button" data-tab="activity">Activity</button>
+      </div>
+
+      <button type="button" id="refreshConnections">
+        Refresh
+      </button>
+
+      <p id="connectionsStatus" class="status-note">
+        Loading your network...
+      </p>
+
+      <div id="connectionsResults" class="results-grid"></div>
+    </div>
+  `;
+
+  const dashboard = document.getElementById("dashboardView");
+
+  if (dashboard && dashboard.parentNode) {
+    dashboard.parentNode.insertBefore(page, dashboard);
+  } else {
+    appSection.appendChild(page);
+  }
+
+  views.connections = page;
+  navButtons.connections = navButton;
+
+  const status = page.querySelector("#connectionsStatus");
+  const results = page.querySelector("#connectionsResults");
+  const tabs = page.querySelector("#connectionTabs");
+
+  let activeTab = "incoming";
+
+  // Open Connections.
+  navButton.addEventListener("click", event => {
+    event.preventDefault();
+    showView("connections");
+    loadConnections();
+  });
+
+  // Find new professionals.
+  page.querySelector("#findNewConnections").addEventListener(
+    "click",
+    () => {
+      const discover = document.getElementById("navDiscover");
+
+      if (discover) {
+        discover.click();
+      } else {
+        status.textContent =
+          "Discover Professionals is not available.";
+      }
+    }
+  );
+
+  // Tab styling.
+  const style = document.createElement("style");
+
+  style.textContent = `
+    #connectionTabs button {
+      border: 1px solid #dce5ee;
+      background: #f2f6fa;
+      color: #334e68;
+      border-radius: 9px;
+      padding: 10px 12px;
+      cursor: pointer;
+    }
+
+    #connectionTabs button.active {
+      background: #087eaf;
+      color: white;
+      border-color: #087eaf;
+    }
+
+    .disha-network-card {
+      background: white;
+      border: 1px solid #dce5ee;
+      border-radius: 13px;
+      padding: 16px;
+      margin: 12px 0;
+      box-shadow: 0 3px 12px rgba(16,42,67,.05);
+    }
+
+    .disha-network-card h4 {
+      color: #102a43;
+      margin-bottom: 8px;
+    }
+
+    .disha-network-card p {
+      color: #486581;
+      font-size: 14px;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+
+    .disha-network-card img {
+      width: 65px;
+      height: 65px;
+      border-radius: 50%;
+      object-fit: cover;
+      margin-bottom: 10px;
+    }
+
+    .disha-network-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+  `;
+
+  document.head.appendChild(style);
+
+  function addText(card, label, value) {
+    if (!value) return;
+
+    const p = document.createElement("p");
+    p.textContent = label + ": " + value;
+    card.appendChild(p);
+  }
+
+  function makeButton(label, callback) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", callback);
+    return button;
+  }
+
+  async function updateRequest(request, newStatus, button) {
+    button.disabled = true;
+    button.textContent = "Please wait...";
+
+    try {
+      const { data: authData, error: authError } =
+        await supabaseClient.auth.getUser();
+
+      if (authError) throw authError;
+
+      const user = authData.user;
+      if (!user) throw new Error("Please log in again.");
+
+      const { data, error } = await supabaseClient
+        .from("disha_connection_requests")
+        .update({ status: newStatus })
+        .eq("id", request.id)
+        .eq("recipient_id", user.id)
+        .eq("status", "pending")
+        .select("id,status");
+
+      if (error) throw error;
+
+      if (!data || !data.length) {
+        throw new Error("Request could not be updated.");
+      }
+
+      await loadConnections();
+
+    } catch (error) {
+      status.textContent =
+        "Unable to update request: " + error.message;
+
+      button.disabled = false;
+      button.textContent =
+        newStatus === "accepted" ? "Accept" : "Reject";
+    }
+  }
+
+  async function loadConnections() {
+    status.textContent = "Loading your professional network...";
+    results.replaceChildren();
+
+    try {
+      const { data: authData, error: authError } =
+        await supabaseClient.auth.getUser();
+
+      if (authError) throw authError;
+
+      const user = authData.user;
+      if (!user) throw new Error("Please log in again.");
+
+      const { data: requests, error } = await supabaseClient
+        .from("disha_connection_requests")
+        .select(`
+          id,
+          requester_id,
+          recipient_id,
+          status,
+          created_at
+        `)
+        .or(
+          "requester_id.eq." + user.id +
+          ",recipient_id.eq." + user.id
+        )
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      const allRequests = requests || [];
+
+      const relevantRequests = allRequests.filter(request => {
+        if (activeTab === "incoming") {
+          return request.recipient_id === user.id &&
+            request.status === "pending";
+        }
+
+        if (activeTab === "connections") {
+          return request.status === "accepted";
+        }
+
+        if (activeTab === "sent") {
+          return request.requester_id === user.id;
+        }
+
+        return true;
+      });
+
+      if (!relevantRequests.length) {
+        const messages = {
+          incoming: "You have no pending incoming requests.",
+          connections: "You have no accepted connections yet.",
+          sent: "You have not sent any connection requests yet.",
+          activity: "No connection activity is available yet."
+        };
+
+        status.textContent = messages[activeTab];
+        return;
+      }
+
+      const otherUserIds = [
+        ...new Set(
+          relevantRequests.map(request =>
+            request.requester_id === user.id
+              ? request.recipient_id
+              : request.requester_id
+          )
+        )
+      ];
+
+      const { data: profiles, error: profileError } =
+        await supabaseClient
+          .from("disha_professional_profiles")
+          .select(`
+            user_id,
+            full_name,
+            profile_photo_url,
+            professional_designation,
+            account_type,
+            industry,
+            company_name,
+            city,
+            state
+          `)
+          .in("user_id", otherUserIds);
+
+      if (profileError) throw profileError;
+
+      const profileMap = new Map(
+        (profiles || []).map(profile => [
+          profile.user_id,
+          profile
+        ])
+      );
+
+      status.textContent =
+        "Showing " + relevantRequests.length +
+        " networking record(s).";
+
+      relevantRequests.forEach(request => {
+        const otherUserId =
+          request.requester_id === user.id
+            ? request.recipient_id
+            : request.requester_id;
+
+        const profile = profileMap.get(otherUserId);
+
+        const card = document.createElement("article");
+        card.className = "disha-network-card";
+
+        if (profile?.profile_photo_url) {
+          const photo = document.createElement("img");
+          photo.alt = "Professional photograph";
+
+          supabaseClient.storage
+            .from(PROFILE_PHOTO_BUCKET)
+            .createSignedUrl(profile.profile_photo_url, 3600)
+            .then(({ data }) => {
+              if (data?.signedUrl) photo.src = data.signedUrl;
+            });
+
+          card.appendChild(photo);
+        }
+
+        const heading = document.createElement("h4");
+        heading.textContent =
+          profile?.full_name || "Professional";
+        card.appendChild(heading);
+
+        if (profile) {
+          addText(card, "Designation",
+            profile.professional_designation);
+          addText(card, "Account type", profile.account_type);
+          addText(card, "Company", profile.company_name);
+          addText(card, "Industry", profile.industry);
+          addText(card, "Location",
+            [profile.city, profile.state].filter(Boolean).join(", "));
+        } else {
+          addText(card, "Information",
+            "Professional profile details are unavailable.");
+        }
+
+        const statusLabel = {
+          pending: "Pending",
+          accepted: "Connected",
+          declined: "Declined",
+          cancelled: "Cancelled"
+        }[request.status] || request.status;
+
+        addText(card, "Request status", statusLabel);
+
+        if (request.created_at) {
+          addText(
+            card,
+            "Request date",
+            new Date(request.created_at).toLocaleString()
+          );
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "disha-network-actions";
+
+        if (
+          activeTab === "incoming" &&
+          request.status === "pending"
+        ) {
+          actions.append(
+            makeButton("Accept", button =>
+              updateRequest(request, "accepted", button)
+            ),
+            makeButton("Reject", button =>
+              updateRequest(request, "declined", button)
+            )
+          );
+        }
+
+        if (
+          activeTab === "connections" &&
+          request.status === "accepted"
+        ) {
+          const connected = document.createElement("strong");
+          connected.textContent = "✓ Connected";
+          connected.style.color = "#087eaf";
+          actions.appendChild(connected);
+        }
+
+        card.appendChild(actions);
+        results.appendChild(card);
+      });
+
+    } catch (error) {
+      console.error("Connections loading error:", error);
+      status.textContent =
+        "Unable to load connections: " + error.message;
+    }
+  }
+
+  tabs.querySelectorAll("button[data-tab]").forEach(button => {
+    button.addEventListener("click", () => {
+      activeTab = button.dataset.tab;
+
+      tabs.querySelectorAll("button").forEach(tab => {
+        tab.classList.toggle("active", tab === button);
+      });
+
+      loadConnections();
+    });
+  });
+
+  page.querySelector("#refreshConnections").addEventListener(
+    "click",
+    loadConnections
+  );
+
+  tabs.querySelector('[data-tab="incoming"]').classList.add("active");
+
+  console.log("Disha Connections Centre initialized.");
+})();
