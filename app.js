@@ -1467,3 +1467,450 @@ if (backToEditProfileBtn) {
 console.log(
   "Disha Professional Connect and Business Navigator loaded successfully."
 );
+
+// ============================================
+// 20. DISHA PROFESSIONAL DISCOVERY
+// ============================================
+
+(function setupDishaDiscovery() {
+  const mainNav = document.querySelector(".main-nav");
+
+  if (!mainNav || !views || !navButtons) {
+    console.error("Disha navigation is not available.");
+    return;
+  }
+
+  // Create Discover navigation button
+  const discoverNavButton = document.createElement("button");
+  discoverNavButton.type = "button";
+  discoverNavButton.id = "navDiscover";
+  discoverNavButton.textContent = "Discover Professionals";
+
+  const profileNavButton = navButtons.profile;
+
+  if (profileNavButton) {
+    mainNav.insertBefore(discoverNavButton, profileNavButton);
+  } else {
+    mainNav.appendChild(discoverNavButton);
+  }
+
+  // Create Discover page
+  const discoverView = document.createElement("section");
+  discoverView.id = "discoverView";
+  discoverView.style.display = "none";
+
+  discoverView.innerHTML = `
+    <div class="section-card">
+      <h3>Discover Professionals</h3>
+      <p>Meet business owners, founders, executives, consultants,
+      recruiters, investors and other professionals.</p>
+
+      <input
+        id="dishaDiscoverSearch"
+        class="filter-control"
+        type="search"
+        placeholder="Search by name, profession, company or city"
+        style="margin-top:15px;"
+      >
+
+      <p id="dishaDiscoverStatus" class="status-note">
+        Discovering professionals...
+      </p>
+
+      <div id="dishaDiscoverResults" class="results-grid"></div>
+    </div>
+  `;
+
+  const dashboardView = views.dashboard;
+
+  if (dashboardView && dashboardView.parentNode) {
+    dashboardView.parentNode.insertBefore(
+      discoverView,
+      dashboardView
+    );
+  } else {
+    appSection.appendChild(discoverView);
+  }
+
+  // Add Discover to the existing navigation system
+  views.discover = discoverView;
+  navButtons.discover = discoverNavButton;
+
+  // Load profiles whenever Discover is opened
+  const originalShowView = showView;
+
+  showView = function(viewName) {
+    originalShowView(viewName);
+
+    if (viewName === "discover") {
+      loadDishaDiscoverProfiles();
+    }
+  };
+
+  bindNavigationButton(discoverNavButton, "discover");
+
+  // Discovery card styling
+  const discoveryStyle = document.createElement("style");
+
+  discoveryStyle.textContent = `
+    .disha-professional-card {
+      background: white;
+      border: 1px solid #dce5ee;
+      border-radius: 15px;
+      padding: 20px;
+      box-shadow: 0 5px 18px rgba(16,42,67,.07);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .disha-professional-photo {
+      width: 94px;
+      height: 94px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #eaf0f6;
+      border: 3px solid #eaf0f6;
+      align-self: center;
+    }
+
+    .disha-professional-card h4 {
+      text-align: center;
+      color: #102a43;
+      font-size: 18px;
+    }
+
+    .disha-professional-card p {
+      color: #627d98;
+      font-size: 13px;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+
+    .disha-professional-actions {
+      display: flex;
+      gap: 9px;
+      margin-top: auto;
+    }
+
+    .disha-professional-actions button {
+      flex: 1;
+      border: 0;
+      border-radius: 8px;
+      padding: 11px 8px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .disha-connect-button {
+      background: #087eaf;
+      color: white;
+    }
+
+    .disha-pass-button {
+      background: #eaf0f6;
+      color: #334e68;
+    }
+  `;
+
+  document.head.appendChild(discoveryStyle);
+
+  const discoverStatus = document.getElementById(
+    "dishaDiscoverStatus"
+  );
+
+  const discoverResults = document.getElementById(
+    "dishaDiscoverResults"
+  );
+
+  const discoverSearch = document.getElementById(
+    "dishaDiscoverSearch"
+  );
+
+  let discoveredProfiles = [];
+
+  function addDiscoveryText(parent, value) {
+    if (!value) return;
+
+    const paragraph = document.createElement("p");
+    paragraph.textContent = value;
+    parent.appendChild(paragraph);
+  }
+
+  function profileSearchText(profile) {
+    return [
+      profile.full_name,
+      profile.professional_designation,
+      profile.account_type,
+      profile.company_name,
+      profile.industry,
+      profile.city,
+      profile.state,
+      profile.professional_introduction,
+      ...(profile.skills || []),
+      ...(profile.professional_interests || [])
+    ].filter(Boolean).join(" ").toLowerCase();
+  }
+
+  function renderDishaDiscoverProfiles() {
+    const keyword = discoverSearch.value.trim().toLowerCase();
+
+    discoverResults.replaceChildren();
+
+    const filteredProfiles = discoveredProfiles.filter(profile =>
+      profileSearchText(profile).includes(keyword)
+    );
+
+    if (!filteredProfiles.length) {
+      discoverStatus.textContent =
+        keyword
+          ? "No professionals match your search."
+          : "No public professional profiles are available yet.";
+
+      return;
+    }
+
+    discoverStatus.textContent =
+      "Showing " + filteredProfiles.length + " professionals.";
+
+    filteredProfiles.forEach(profile => {
+      const card = document.createElement("article");
+      card.className = "disha-professional-card";
+
+      const photo = document.createElement("img");
+      photo.className = "disha-professional-photo";
+      photo.alt = "Professional profile picture";
+      photo.src =
+        "data:image/svg+xml," +
+        encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100%" height="100%" fill="#eaf0f6"/><circle cx="50" cy="36" r="19" fill="#9fb3c8"/><path d="M15 100c2-25 17-37 35-37s33 12 35 37" fill="#9fb3c8"/></svg>'
+        );
+
+      card.appendChild(photo);
+
+      const name = document.createElement("h4");
+      name.textContent = profile.full_name || "Professional";
+      card.appendChild(name);
+
+      addDiscoveryText(
+        card,
+        [
+          profile.professional_designation,
+          profile.account_type
+        ].filter(Boolean).join(" • ")
+      );
+
+      addDiscoveryText(
+        card,
+        [
+          profile.company_name,
+          profile.industry
+        ].filter(Boolean).join(" • ")
+      );
+
+      addDiscoveryText(
+        card,
+        [profile.city, profile.state]
+          .filter(Boolean).join(", ")
+      );
+
+      addDiscoveryText(
+        card,
+        profile.professional_introduction
+      );
+
+      if (profile.skills?.length) {
+        addDiscoveryText(
+          card,
+          "Skills: " + profile.skills.join(", ")
+        );
+      }
+
+      if (profile.professional_interests?.length) {
+        addDiscoveryText(
+          card,
+          "Interests: " +
+          profile.professional_interests.join(", ")
+        );
+      }
+
+      if (profile.preferred_meeting_types?.length) {
+        addDiscoveryText(
+          card,
+          "Open to: " +
+          profile.preferred_meeting_types.join(", ")
+        );
+      }
+
+      // Load the profile photo securely
+      if (profile.profile_photo_url) {
+        supabaseClient.storage
+          .from(PROFILE_PHOTO_BUCKET)
+          .createSignedUrl(profile.profile_photo_url, 3600)
+          .then(({ data, error }) => {
+            if (!error && data?.signedUrl) {
+              photo.src = data.signedUrl;
+            }
+          })
+          .catch(error => {
+            console.warn("Profile photo could not load:", error);
+          });
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "disha-professional-actions";
+
+      const passButton = document.createElement("button");
+      passButton.className = "disha-pass-button";
+      passButton.textContent = "Pass";
+
+      passButton.addEventListener("click", () => {
+        discoveredProfiles = discoveredProfiles.filter(
+          item => item.user_id !== profile.user_id
+        );
+
+        renderDishaDiscoverProfiles();
+      });
+
+      const connectButton = document.createElement("button");
+      connectButton.className = "disha-connect-button";
+      connectButton.textContent = "Connect";
+
+      connectButton.addEventListener("click", async () => {
+        connectButton.disabled = true;
+        connectButton.textContent = "Sending...";
+
+        try {
+          const { data: userData, error: userError } =
+            await supabaseClient.auth.getUser();
+
+          if (userError) throw userError;
+
+          const currentUser = userData.user;
+
+          if (!currentUser) {
+            throw new Error("Please log in again.");
+          }
+
+          const { data: existing, error: existingError } =
+            await supabaseClient
+              .from("disha_connection_requests")
+              .select("id,status")
+              .eq("requester_id", currentUser.id)
+              .eq("recipient_id", profile.user_id)
+              .maybeSingle();
+
+          if (existingError) throw existingError;
+
+          if (existing) {
+            connectButton.textContent =
+              existing.status === "accepted"
+                ? "Connected"
+                : "Request Sent";
+
+            return;
+          }
+
+          const { error: insertError } =
+            await supabaseClient
+              .from("disha_connection_requests")
+              .insert({
+                requester_id: currentUser.id,
+                recipient_id: profile.user_id,
+                status: "pending"
+              });
+
+          if (insertError) {
+            if (insertError.code === "23505") {
+              connectButton.textContent = "Request Sent";
+              return;
+            }
+
+            throw insertError;
+          }
+
+          connectButton.textContent = "Request Sent";
+          discoverStatus.textContent =
+            "Connection request sent to " +
+            profile.full_name + ".";
+
+        } catch (error) {
+          console.error("Connection request error:", error);
+
+          connectButton.disabled = false;
+          connectButton.textContent = "Connect";
+
+          discoverStatus.textContent =
+            "Could not send request: " + error.message;
+        }
+      });
+
+      actions.append(passButton, connectButton);
+      card.appendChild(actions);
+
+      discoverResults.appendChild(card);
+    });
+  }
+
+  async function loadDishaDiscoverProfiles() {
+    discoverStatus.textContent =
+      "Loading public professional profiles...";
+
+    discoverResults.replaceChildren();
+
+    try {
+      const { data: userData, error: userError } =
+        await supabaseClient.auth.getUser();
+
+      if (userError) throw userError;
+
+      const currentUser = userData.user;
+
+      if (!currentUser) {
+        throw new Error("Please log in again.");
+      }
+
+      const { data, error } = await supabaseClient
+        .from("disha_professional_profiles")
+        .select(`
+          user_id,
+          full_name,
+          profile_photo_url,
+          professional_designation,
+          account_type,
+          industry,
+          company_name,
+          city,
+          state,
+          skills,
+          professional_introduction,
+          preferred_meeting_types,
+          professional_interests
+        `)
+        .eq("profile_visibility", "public")
+        .eq("discovery_enabled", true)
+        .eq("account_status", "active")
+        .neq("user_id", currentUser.id)
+        .limit(50);
+
+      if (error) throw error;
+
+      discoveredProfiles = data || [];
+
+      renderDishaDiscoverProfiles();
+
+    } catch (error) {
+      console.error("Discover professionals error:", error);
+
+      discoverStatus.textContent =
+        "Unable to load professionals: " + error.message;
+    }
+  }
+
+  discoverSearch.addEventListener(
+    "input",
+    renderDishaDiscoverProfiles
+  );
+
+  console.log("Disha Discover Professionals screen initialized.");
+})();
