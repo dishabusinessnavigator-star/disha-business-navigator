@@ -517,7 +517,6 @@ async function loadFilterOptions() {
     console.error("Filter loading error:", error.message);
   }
 }
-
 // 12. COMPANY SEARCH
 
 searchBtn.addEventListener("click", searchCompanies);
@@ -858,7 +857,6 @@ async function refreshStatistics() {
     console.error("Statistics error:", error.message);
   }
 }
-
 // ============================================
 // 18. PROFESSIONAL PROFILE MODULE
 // ============================================
@@ -1889,6 +1887,33 @@ console.log(
         throw new Error("Please log in again.");
       }
 
+      // First find everyone who already has an accepted connection
+      // with the logged-in user, regardless of who sent the request.
+      const { data: acceptedRequests, error: connectionError } =
+        await supabaseClient
+          .from("disha_connection_requests")
+          .select("requester_id, recipient_id")
+          .eq("status", "accepted")
+          .or(
+            "requester_id.eq." + currentUser.id +
+            ",recipient_id.eq." + currentUser.id
+          );
+
+      if (connectionError) throw connectionError;
+
+      const connectedUserIds = new Set();
+
+      (acceptedRequests || []).forEach(request => {
+        if (request.requester_id !== currentUser.id) {
+          connectedUserIds.add(request.requester_id);
+        }
+
+        if (request.recipient_id !== currentUser.id) {
+          connectedUserIds.add(request.recipient_id);
+        }
+      });
+
+      // Load public, active and discoverable profiles.
       const { data, error } = await supabaseClient
         .from("disha_professional_profiles")
         .select(`
@@ -1907,16 +1932,35 @@ console.log(
           professional_interests
         `)
         .eq("profile_visibility", "public")
-        .eq("discovery_enabled", true)
+               .eq("discovery_enabled", true)
         .eq("account_status", "active")
         .neq("user_id", currentUser.id)
-        .limit(50);
+        .limit(100);
 
       if (error) throw error;
 
-      discoveredProfiles = data || [];
+      // Exclude accepted connections from Discover.
+      // This works for both incoming and outgoing accepted requests.
+      const uniqueProfiles = new Map();
+
+      (data || []).forEach(profile => {
+        if (
+          profile.user_id &&
+          !connectedUserIds.has(profile.user_id) &&
+          !uniqueProfiles.has(profile.user_id)
+        ) {
+          uniqueProfiles.set(profile.user_id, profile);
+        }
+      });
+
+      discoveredProfiles = Array.from(uniqueProfiles.values());
 
       renderDishaDiscoverProfiles();
+
+      if (!discoveredProfiles.length) {
+        discoverStatus.textContent =
+          "No new professionals found. Check again later.";
+      }
 
     } catch (error) {
       console.error("Discover professionals error:", error);
@@ -2452,7 +2496,7 @@ console.log(
   );
 
   // Tab styling.
-  const style = document.createElement("style");
+   const style = document.createElement("style");
 
   style.textContent = `
     #connectionTabs button {
