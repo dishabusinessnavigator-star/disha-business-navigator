@@ -2544,6 +2544,13 @@ async function blockDishaUser(otherUserId) {
       "margin:18px 0;padding:14px;border:1px solid #f1b7b7;border-radius:10px;";
     accountPrivacyPanel.innerHTML = `
       <h4>Account &amp; Privacy</h4>
+      <div style="margin:12px 0;padding:12px;border:1px solid #ddd;border-radius:8px;">
+        <h5 style="margin:0 0 8px;">Blocked Users</h5>
+        <p>View accounts you have blocked and unblock them whenever you choose.</p>
+        <button type="button" id="viewDishaBlockedUsers">View Blocked Users</button>
+        <p id="blockedUsersStatus" class="status-note" aria-live="polite"></p>
+        <div id="dishaBlockedUsersList"></div>
+      </div>
       <p>Deleting your account is permanent and cannot be undone.</p>
       <button type="button" id="deleteDishaAccount" style="background:#b42318;color:white;">
         Delete My Account
@@ -2560,6 +2567,107 @@ async function blockDishaUser(otherUserId) {
   const tabs = page.querySelector("#connectionTabs");
   const deleteAccountButton = document.getElementById("deleteDishaAccount");
   const deleteAccountStatus = document.getElementById("deleteAccountStatus");
+
+  // Load only blocks created by the signed-in user. The existing RLS
+  // policies restrict users to their own block records.
+  const viewBlockedUsersButton = document.getElementById("viewDishaBlockedUsers");
+  const blockedUsersStatus = document.getElementById("blockedUsersStatus");
+  const blockedUsersList = document.getElementById("dishaBlockedUsersList");
+
+  async function loadDishaBlockedUsers() {
+    if (!blockedUsersStatus || !blockedUsersList) return;
+    blockedUsersStatus.textContent = "Loading blocked users...";
+    blockedUsersList.replaceChildren();
+
+    try {
+      const { data: authData, error: authError } = await supabaseClient.auth.getUser();
+      if (authError) throw authError;
+      const currentUser = authData.user;
+      if (!currentUser) throw new Error("Please log in again.");
+
+      const { data: blockRows, error: blockError } = await supabaseClient
+        .from("disha_user_blocks")
+        .select("blocked_user_id,created_at")
+        .eq("blocked_by", currentUser.id)
+        .order("created_at", { ascending: false });
+      if (blockError) throw blockError;
+
+      if (!blockRows || blockRows.length === 0) {
+        blockedUsersStatus.textContent = "You have not blocked anyone.";
+        return;
+      }
+
+      const blockedIds = blockRows.map(row => row.blocked_user_id);
+      const { data: profiles, error: profileError } = await supabaseClient
+        .from("disha_professional_profiles")
+        .select("user_id,full_name,professional_designation,company_name")
+        .in("user_id", blockedIds);
+      if (profileError) throw profileError;
+
+      const profileById = new Map((profiles || []).map(profile => [profile.user_id, profile]));
+
+      blockRows.forEach(blockRow => {
+        const profile = profileById.get(blockRow.blocked_user_id);
+        const card = document.createElement("div");
+        card.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:8px;";
+
+        const details = document.createElement("div");
+        const name = document.createElement("strong");
+        name.textContent = profile?.full_name || "Unavailable professional profile";
+        details.appendChild(name);
+        const meta = document.createElement("p");
+        meta.style.margin = "4px 0 0";
+        meta.textContent = [profile?.professional_designation, profile?.company_name].filter(Boolean).join(" • ") || "";
+        details.appendChild(meta);
+
+        const unblockButton = document.createElement("button");
+        unblockButton.type = "button";
+        unblockButton.textContent = "Unblock";
+        unblockButton.addEventListener("click", async () => {
+          if (!window.confirm("Unblock this professional? They may be able to find and contact you again, subject to your privacy settings.")) return;
+          unblockButton.disabled = true;
+          unblockButton.textContent = "Unblocking...";
+          try {
+            const { error: deleteError } = await supabaseClient
+              .from("disha_user_blocks")
+              .delete()
+              .eq("blocked_by", currentUser.id)
+              .eq("blocked_user_id", blockRow.blocked_user_id);
+            if (deleteError) throw deleteError;
+            card.remove();
+            if (!blockedUsersList.children.length) {
+              blockedUsersStatus.textContent = "You have not blocked anyone.";
+            } else {
+              blockedUsersStatus.textContent = "Professional unblocked successfully.";
+            }
+          } catch (error) {
+            console.error("Unblock user error:", error);
+            unblockButton.disabled = false;
+            unblockButton.textContent = "Unblock";
+            blockedUsersStatus.textContent = "Unable to unblock: " + error.message;
+          }
+        });
+
+        card.append(details, unblockButton);
+        blockedUsersList.appendChild(card);
+      });
+
+      blockedUsersStatus.textContent = "Showing " + blockRows.length + " blocked account(s).";
+    } catch (error) {
+      console.error("Load blocked users error:", error);
+      blockedUsersStatus.textContent = "Unable to load blocked users: " + error.message;
+    }
+  }
+
+  if (viewBlockedUsersButton) {
+    viewBlockedUsersButton.addEventListener("click", async () => {
+      viewBlockedUsersButton.disabled = true;
+      viewBlockedUsersButton.textContent = "Refreshing...";
+      await loadDishaBlockedUsers();
+      viewBlockedUsersButton.disabled = false;
+      viewBlockedUsersButton.textContent = "Refresh Blocked Users";
+    });
+  }
 
   if (deleteAccountButton) {
     deleteAccountButton.addEventListener("click", async () => {
