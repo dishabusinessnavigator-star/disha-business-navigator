@@ -2583,7 +2583,26 @@ async function blockDishaUser(otherUserId) {
     });
   }
 
+  // Remember the selected Connections Centre tab across page refreshes.
+  const CONNECTIONS_TAB_KEY = "dishaConnectionsActiveTab";
+  const VALID_CONNECTION_TABS = [
+    "incoming",
+    "connections",
+    "sent",
+    "activity"
+  ];
+
   let activeTab = "incoming";
+
+  try {
+    const savedConnectionsTab = localStorage.getItem(CONNECTIONS_TAB_KEY);
+
+    if (VALID_CONNECTION_TABS.includes(savedConnectionsTab)) {
+      activeTab = savedConnectionsTab;
+    }
+  } catch (storageError) {
+    console.warn("Could not restore the selected Connections tab:", storageError);
+  }
 
   // Open Connections.
   navButton.addEventListener("click", event => {
@@ -2953,10 +2972,20 @@ async function blockDishaUser(otherUserId) {
 
   tabs.querySelectorAll("button[data-tab]").forEach(button => {
     button.addEventListener("click", () => {
-      activeTab = button.dataset.tab;
+      const selectedTab = button.dataset.tab;
 
-      tabs.querySelectorAll("button").forEach(tab => {
-        tab.classList.toggle("active", tab === button);
+      if (!VALID_CONNECTION_TABS.includes(selectedTab)) return;
+
+      activeTab = selectedTab;
+
+      try {
+        localStorage.setItem(CONNECTIONS_TAB_KEY, activeTab);
+      } catch (storageError) {
+        console.warn("Could not save the selected Connections tab:", storageError);
+      }
+
+      tabs.querySelectorAll("button[data-tab]").forEach(tab => {
+        tab.classList.toggle("active", tab.dataset.tab === activeTab);
       });
 
       loadConnections();
@@ -2968,7 +2997,13 @@ async function blockDishaUser(otherUserId) {
     loadConnections
   );
 
-  tabs.querySelector('[data-tab="incoming"]').classList.add("active");
+  // Restore the active tab styling to match the saved tab.
+  tabs.querySelectorAll("button[data-tab]").forEach(button => {
+    button.classList.toggle(
+      "active",
+      button.dataset.tab === activeTab
+    );
+  });
 
   console.log("Disha Connections Centre initialized.");
 })();
