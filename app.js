@@ -2515,15 +2515,6 @@ async function blockDishaUser(otherUserId) {
         Refresh
       </button>
 
-      <div style="margin:18px 0;padding:14px;border:1px solid #f1b7b7;border-radius:10px;">
-        <h4>Account &amp; Privacy</h4>
-        <p>Deleting your account is permanent and cannot be undone.</p>
-        <button type="button" id="deleteDishaAccount" style="background:#b42318;color:white;">
-          Delete My Account
-        </button>
-        <p id="deleteAccountStatus" class="status-note"></p>
-      </div>
-
       <p id="connectionsStatus" class="status-note">
         Loading your network...
       </p>
@@ -2543,11 +2534,32 @@ async function blockDishaUser(otherUserId) {
   views.connections = page;
   navButtons.connections = navButton;
 
+  // Put Account & Privacy at the bottom of the user's Professional Profile,
+  // not inside the Connections Centre.
+  const profileView = document.getElementById("profileView");
+  if (profileView && !document.getElementById("dishaAccountPrivacyPanel")) {
+    const accountPrivacyPanel = document.createElement("div");
+    accountPrivacyPanel.id = "dishaAccountPrivacyPanel";
+    accountPrivacyPanel.style.cssText =
+      "margin:18px 0;padding:14px;border:1px solid #f1b7b7;border-radius:10px;";
+    accountPrivacyPanel.innerHTML = `
+      <h4>Account &amp; Privacy</h4>
+      <p>Deleting your account is permanent and cannot be undone.</p>
+      <button type="button" id="deleteDishaAccount" style="background:#b42318;color:white;">
+        Delete My Account
+      </button>
+      <p id="deleteAccountStatus" class="status-note"></p>
+    `;
+    profileView.appendChild(accountPrivacyPanel);
+  } else if (!profileView) {
+    console.warn("Professional Profile view not found; Account & Privacy panel was not moved.");
+  }
+
   const status = page.querySelector("#connectionsStatus");
   const results = page.querySelector("#connectionsResults");
   const tabs = page.querySelector("#connectionTabs");
-  const deleteAccountButton = page.querySelector("#deleteDishaAccount");
-  const deleteAccountStatus = page.querySelector("#deleteAccountStatus");
+  const deleteAccountButton = document.getElementById("deleteDishaAccount");
+  const deleteAccountStatus = document.getElementById("deleteAccountStatus");
 
   if (deleteAccountButton) {
     deleteAccountButton.addEventListener("click", async () => {
