@@ -493,7 +493,7 @@ async function loadFilterOptions() {
     industries.forEach(value => {
       const option = document.createElement("option");
       option.value = value;
-      option.textContent = value;
+             option.textContent = value;
       industryFilter.appendChild(option);
     });
 
@@ -988,7 +988,7 @@ async function loadProfessionalProfile() {
     setSelectedMeetingTypes(profile.preferred_meeting_types);
 
     selectedProfilePhoto = null;
-    savedProfilePhotoPath = profile.profile_photo_url || null;
+         savedProfilePhotoPath = profile.profile_photo_url || null;
     if (profilePhotoInput) profilePhotoInput.value = "";
 
     if (profilePhotoPreview) {
@@ -1387,7 +1387,11 @@ async function showProfilePreview() {
 
   addPreviewText(
     main,
-    [designation, accountType, company]
+    [
+      designation,
+      accountType,
+      company
+    ]
       .filter(Boolean)
       .join(" • "),
     "public-profile-meta"
@@ -1467,6 +1471,40 @@ console.log(
 );
 
 // ============================================
+// ============================================
+// SHARED BLOCKING HELPERS
+// Requires public.disha_user_blocks and its RLS policies.
+// ============================================
+async function getDishaBlockedUserIds(currentUserId) {
+  const { data, error } = await supabaseClient
+    .from("disha_user_blocks")
+    .select("blocked_by,blocked_user_id")
+    .or("blocked_by.eq." + currentUserId + ",blocked_user_id.eq." + currentUserId);
+  if (error) throw error;
+  const ids = new Set();
+  (data || []).forEach(row => {
+    if (row.blocked_by === currentUserId) ids.add(row.blocked_user_id);
+    if (row.blocked_user_id === currentUserId) ids.add(row.blocked_by);
+  });
+  return ids;
+   }
+
+async function blockDishaUser(otherUserId) {
+  const { data, error: authError } = await supabaseClient.auth.getUser();
+  if (authError) throw authError;
+  if (!data.user) throw new Error("Please log in again.");
+  if (!otherUserId || otherUserId === data.user.id) {
+    throw new Error("You cannot block this account.");
+  }
+  const { error } = await supabaseClient
+    .from("disha_user_blocks")
+    .upsert(
+      { blocked_by: data.user.id, blocked_user_id: otherUserId },
+      { onConflict: "blocked_by,blocked_user_id", ignoreDuplicates: true }
+    );
+  if (error) throw error;
+}
+
 // 20. DISHA PROFESSIONAL DISCOVERY
 // ============================================
 
@@ -1627,6 +1665,11 @@ console.log(
     .disha-pass-button {
       background: #eaf0f6;
       color: #334e68;
+    }
+
+    .disha-block-button {
+      background: #b42318;
+      color: white;
     }
   `;
 
@@ -1862,7 +1905,28 @@ console.log(
         }
       });
 
-      actions.append(passButton, connectButton);
+      const blockButton = document.createElement("button");
+      blockButton.type = "button";
+      blockButton.className = "disha-block-button";
+      blockButton.textContent = "Block";
+      blockButton.addEventListener("click", async () => {
+        if (!window.confirm("Block this professional? They will be hidden from your discovery and network lists.")) return;
+        blockButton.disabled = true;
+        blockButton.textContent = "Blocking...";
+        try {
+          await blockDishaUser(profile.user_id);
+          discoveredProfiles = discoveredProfiles.filter(
+            item => item.user_id !== profile.user_id
+          );
+          renderDishaDiscoverProfiles();
+          discoverStatus.textContent = "Professional blocked successfully.";
+        } catch (error) {
+          blockButton.disabled = false;
+          blockButton.textContent = "Block";
+          discoverStatus.textContent = "Unable to block: " + error.message;
+        }
+      });
+      actions.append(passButton, connectButton, blockButton);
       card.appendChild(actions);
 
       discoverResults.appendChild(card);
@@ -1886,6 +1950,8 @@ console.log(
       if (!currentUser) {
         throw new Error("Please log in again.");
       }
+
+      const blockedUserIds = await getDishaBlockedUserIds(currentUser.id);
 
       // First find everyone who already has an accepted connection
       // with the logged-in user, regardless of who sent the request.
@@ -1916,7 +1982,7 @@ console.log(
       // Load public, active and discoverable profiles.
       const { data, error } = await supabaseClient
         .from("disha_professional_profiles")
-        .select(`
+               .select(`
           user_id,
           full_name,
           profile_photo_url,
@@ -1947,6 +2013,7 @@ console.log(
         if (
           profile.user_id &&
           !connectedUserIds.has(profile.user_id) &&
+          !blockedUserIds.has(profile.user_id) &&
           !uniqueProfiles.has(profile.user_id)
         ) {
           uniqueProfiles.set(profile.user_id, profile);
@@ -2391,7 +2458,7 @@ console.log(
 
 /* ============================================
    22. DISHA CONNECTIONS CENTRE
-   Incoming, Sent, Accepted and Activity
+   Incoming, Sent, Accepted and Activity (deduplicated)
    ============================================ */
 
 (function setupDishaConnectionsCentre() {
@@ -2410,7 +2477,7 @@ console.log(
   // Create Connections navigation button.
   const navButton = document.createElement("button");
   navButton.type = "button";
-  navButton.id = "navConnections";
+     navButton.id = "navConnections";
   navButton.textContent = "Connections";
 
   const discoverButton = document.getElementById("navDiscover");
@@ -2448,6 +2515,15 @@ console.log(
         Refresh
       </button>
 
+      <div style="margin:18px 0;padding:14px;border:1px solid #f1b7b7;border-radius:10px;">
+        <h4>Account &amp; Privacy</h4>
+        <p>Deleting your account is permanent and cannot be undone.</p>
+        <button type="button" id="deleteDishaAccount" style="background:#b42318;color:white;">
+          Delete My Account
+        </button>
+        <p id="deleteAccountStatus" class="status-note"></p>
+      </div>
+
       <p id="connectionsStatus" class="status-note">
         Loading your network...
       </p>
@@ -2470,6 +2546,42 @@ console.log(
   const status = page.querySelector("#connectionsStatus");
   const results = page.querySelector("#connectionsResults");
   const tabs = page.querySelector("#connectionTabs");
+  const deleteAccountButton = page.querySelector("#deleteDishaAccount");
+  const deleteAccountStatus = page.querySelector("#deleteAccountStatus");
+
+  if (deleteAccountButton) {
+    deleteAccountButton.addEventListener("click", async () => {
+      if (!window.confirm("This permanently deletes your Disha account. Continue?")) return;
+      const typed = window.prompt('Type DELETE to confirm permanent account deletion:');
+      if (typed !== "DELETE") {
+        if (deleteAccountStatus) deleteAccountStatus.textContent = "Account deletion cancelled.";
+        return;
+      }
+      deleteAccountButton.disabled = true;
+      deleteAccountButton.textContent = "Deleting account...";
+      if (deleteAccountStatus) deleteAccountStatus.textContent = "Contacting secure deletion service...";
+      try {
+        const { data, error } = await supabaseClient.functions.invoke(
+          "disha-delete-account",
+          { body: { confirmation: "DELETE" } }
+        );
+        if (error) throw error;
+        if (data?.error) throw new Error(data.error);
+        await supabaseClient.auth.signOut();
+        alert("Your account deletion request was completed.");
+        window.location.reload();
+      } catch (error) {
+        console.error("Account deletion error:", error);
+        if (deleteAccountStatus) {
+          deleteAccountStatus.textContent =
+            "Account was not deleted: " + error.message +
+            ". Deploy and configure the disha-delete-account Edge Function before using this option.";
+        }
+        deleteAccountButton.disabled = false;
+        deleteAccountButton.textContent = "Delete My Account";
+      }
+    });
+  }
 
   let activeTab = "incoming";
 
@@ -2621,6 +2733,8 @@ console.log(
       const user = authData.user;
       if (!user) throw new Error("Please log in again.");
 
+      const blockedUserIds = await getDishaBlockedUserIds(user.id);
+
       const { data: requests, error } = await supabaseClient
         .from("disha_connection_requests")
         .select(`
@@ -2640,22 +2754,35 @@ console.log(
 
       const allRequests = requests || [];
 
-      const relevantRequests = allRequests.filter(request => {
+      const filteredRequests = allRequests.filter(request => {
+        const otherId = request.requester_id === user.id
+          ? request.recipient_id
+          : request.requester_id;
+        if (blockedUserIds.has(otherId)) return false;
+
         if (activeTab === "incoming") {
-          return request.recipient_id === user.id &&
-            request.status === "pending";
+          return request.recipient_id === user.id && request.status === "pending";
         }
-
-        if (activeTab === "connections") {
-          return request.status === "accepted";
-        }
-
-        if (activeTab === "sent") {
-          return request.requester_id === user.id;
-        }
-
+        if (activeTab === "connections") return request.status === "accepted";
+        if (activeTab === "sent") return request.requester_id === user.id;
         return true;
       });
+
+      // Keep only the newest row for each other member, preventing duplicate
+      // cards in My Connections and Activity when reciprocal records exist.
+      const latestByOtherUser = new Map();
+      filteredRequests.forEach(request => {
+        const otherId = request.requester_id === user.id
+          ? request.recipient_id
+          : request.requester_id;
+        const previous = latestByOtherUser.get(otherId);
+        if (!previous ||
+            new Date(request.created_at || 0).getTime() >
+            new Date(previous.created_at || 0).getTime()) {
+          latestByOtherUser.set(otherId, request);
+        }
+      });
+      const relevantRequests = Array.from(latestByOtherUser.values());
 
       if (!relevantRequests.length) {
         const messages = {
@@ -2794,6 +2921,24 @@ console.log(
           connected.style.color = "#087eaf";
           actions.appendChild(connected);
         }
+
+        const blockButton = makeButton("Block", async button => {
+          if (!window.confirm("Block this professional? They will be hidden from your network.")) return;
+          button.disabled = true;
+          button.textContent = "Blocking...";
+          try {
+            await blockDishaUser(otherUserId);
+            await loadConnections();
+            status.textContent = "Professional blocked successfully.";
+          } catch (error) {
+            button.disabled = false;
+            button.textContent = "Block";
+            status.textContent = "Unable to block: " + error.message;
+          }
+        });
+        blockButton.style.background = "#b42318";
+        blockButton.style.color = "white";
+        actions.appendChild(blockButton);
 
         card.appendChild(actions);
         results.appendChild(card);
