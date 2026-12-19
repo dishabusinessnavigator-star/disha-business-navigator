@@ -3127,3 +3127,637 @@ async function blockDishaUser(otherUserId) {
 
   console.log("Disha Connections Centre initialized.");
 })();
+/* =========================================================
+   24. DISHA MESSAGING AND MEETINGS
+   Only accepted connections can message or request meetings.
+   Requires the existing Supabase tables and RLS policies.
+   ========================================================= */
+(function setupDishaMessagingAndMeetings() {
+  if (window.__dishaMessagingMeetingsInitialized) return;
+  window.__dishaMessagingMeetingsInitialized = true;
+
+  if (!appSection || !views || !navButtons || typeof showView !== "function") {
+    console.error("Disha messaging setup: required app navigation is unavailable.");
+    return;
+  }
+
+  const currentUser = async () => {
+    const { data, error } = await supabaseClient.auth.getUser();
+    if (error) throw error;
+    if (!data.user) throw new Error("Please log in again.");
+    return data.user;
+  };
+
+  const make = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  const safeDate = value => {
+    if (!value) return "Not scheduled";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString();
+  };
+
+  const style = document.createElement("style");
+  style.id = "dishaMessagingMeetingsStyles";
+  style.textContent = `
+    .disha-mm-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+    .disha-mm-panel{background:#fff;border:1px solid #dce5ee;border-radius:13px;padding:15px;margin:12px 0}
+    .disha-mm-status{font-size:14px;line-height:1.5;color:#486581;overflow-wrap:anywhere}
+    .disha-mm-button{border:0;border-radius:8px;padding:10px 13px;background:#087eaf;color:#fff;font-weight:600;cursor:pointer;margin:4px 5px 4px 0}
+    .disha-mm-button:disabled{opacity:.55;cursor:not-allowed}
+    .disha-mm-secondary{background:#eaf2f8;color:#23445e}
+    .disha-mm-danger{background:#a61b1b;color:#fff}
+    .disha-mm-field{display:block;width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:8px;padding:11px;margin:6px 0 12px;font:inherit;background:#fff;color:#102a43}
+    .disha-mm-label{display:block;font-weight:600;font-size:14px;margin-top:8px;color:#243b53}
+    .disha-mm-connection{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:1px solid #dce5ee;border-radius:10px;padding:11px;margin:7px 0;color:#102a43;cursor:pointer}
+    .disha-mm-connection.active{border:2px solid #087eaf;background:#f0f9ff}
+    .disha-mm-avatar{width:42px;height:42px;border-radius:50%;object-fit:cover;background:#eaf2f8;flex:0 0 42px}
+    .disha-mm-chat{height: min(52vh,480px);min-height:230px;overflow:auto;border:1px solid #e1e8ef;border-radius:10px;padding:10px;background:#f7fafc}
+    .disha-mm-bubble{max-width:84%;padding:10px 12px;border-radius:12px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+    .disha-mm-mine{margin-left:auto;background:#d9f1ff;color:#123b54}
+    .disha-mm-theirs{margin-right:auto;background:#fff;border:1px solid #e1e8ef;color:#243b53}
+    .disha-mm-time{font-size:11px;opacity:.7;margin-top:5px}
+    .disha-mm-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+    .disha-mm-card{border:1px solid #dce5ee;border-radius:11px;padding:13px;margin:10px 0;background:#fff;overflow-wrap:anywhere}
+    .disha-mm-card h4{margin:0 0 8px;color:#102a43}
+    @media(min-width:760px){.disha-mm-grid{grid-template-columns:minmax(230px,0.8fr) minmax(0,1.6fr)}}
+  `;
+  document.head.appendChild(style);
+
+  function addPage(viewName, navId, navText, title, description) {
+    const nav = document.createElement("button");
+    nav.type = "button";
+    nav.id = navId;
+    nav.textContent = navText;
+    const profileNav = document.getElementById("navProfile");
+    const mainNav = document.querySelector(".main-nav");
+    if (mainNav) {
+      if (profileNav) mainNav.insertBefore(nav, profileNav);
+      else mainNav.appendChild(nav);
+    }
+
+    const page = document.createElement("section");
+    page.id = viewName + "View";
+    page.style.display = "none";
+    const panel = make("div", "section-card");
+    panel.appendChild(make("h3", "", title));
+    panel.appendChild(make("p", "", description));
+    page.appendChild(panel);
+    const dashboard = document.getElementById("dashboardView");
+    if (dashboard && dashboard.parentNode) dashboard.parentNode.insertBefore(page, dashboard);
+    else appSection.appendChild(page);
+
+    views[viewName] = page;
+    navButtons[viewName] = nav;
+    nav.addEventListener("click", async event => {
+      event.preventDefault();
+      showView(viewName);
+      try {
+        await currentUser();
+        if (viewName === "messages") await loadConversations();
+        if (viewName === "meetings") await loadMeetings();
+      } catch (error) {
+        const status = page.querySelector(".disha-mm-status");
+        if (status) status.textContent = error.message;
+      }
+    });
+    return { page, panel, nav };
+  }
+
+  const messagesUI = addPage(
+    "messages", "navDishaMessages", "Messages",
+    "Professional Messages",
+    "Private messages are available only between accepted Disha connections."
+  );
+  const meetingsUI = addPage(
+    "meetings", "navDishaMeetings", "Meetings",
+    "Professional Meetings",
+    "Request and manage meetings with your accepted Disha connections."
+  );
+
+  // ---------- Shared accepted-connection and block data ----------
+  let signedInUser = null;
+  let connections = [];
+  let activeConversationUserId = null;
+  let activeConversationProfile = null;
+  let messageRefreshTimer = null;
+  let unreadCounts = new Map();
+
+  async function loadAcceptedConnections() {
+    const user = await currentUser();
+    signedInUser = user;
+    const { data: accepted, error } = await supabaseClient
+      .from("disha_connection_requests")
+      .select("requester_id,recipient_id,created_at")
+      .eq("status", "accepted")
+      .or("requester_id.eq." + user.id + ",recipient_id.eq." + user.id);
+    if (error) throw error;
+
+    const ids = [...new Set((accepted || []).map(row =>
+      row.requester_id === user.id ? row.recipient_id : row.requester_id
+    ).filter(Boolean).filter(id => id !== user.id))];
+
+    const { data: blockRows, error: blockError } = await supabaseClient
+      .from("disha_user_blocks")
+      .select("blocked_by,blocked_user_id")
+      .or("blocked_by.eq." + user.id + ",blocked_user_id.eq." + user.id);
+    if (blockError) throw blockError;
+
+    const blocked = new Set();
+    (blockRows || []).forEach(row => {
+      if (row.blocked_by === user.id) blocked.add(row.blocked_user_id);
+      if (row.blocked_user_id === user.id) blocked.add(row.blocked_by);
+    });
+    const allowedIds = ids.filter(id => !blocked.has(id));
+
+    if (!allowedIds.length) {
+      connections = [];
+      return connections;
+    }
+
+    const { data: profiles, error: profileError } = await supabaseClient
+      .from("disha_professional_profiles")
+      .select("user_id,full_name,profile_photo_url,professional_designation,company_name,industry,city,state")
+      .in("user_id", allowedIds);
+    if (profileError) throw profileError;
+
+    const profileMap = new Map((profiles || []).map(profile => [profile.user_id, profile]));
+    connections = allowedIds.map(id => profileMap.get(id) || {
+      user_id: id,
+      full_name: "Disha connection",
+      professional_designation: "Profile details unavailable"
+    });
+    return connections;
+  }
+
+  function profileLabel(profile) {
+    return profile.full_name || "Disha connection";
+  }
+
+  function makeProfileButton(profile, selected, onClick) {
+    const button = make("button", "disha-mm-connection" + (selected ? " active" : ""));
+    button.type = "button";
+    if (profile.profile_photo_url) {
+      const photo = make("img", "disha-mm-avatar");
+      photo.alt = "";
+      supabaseClient.storage.from(PROFILE_PHOTO_BUCKET)
+        .createSignedUrl(profile.profile_photo_url, 3600)
+        .then(({ data }) => { if (data?.signedUrl) photo.src = data.signedUrl; })
+        .catch(() => {});
+      button.appendChild(photo);
+    }
+    const textWrap = make("span");
+    textWrap.appendChild(make("strong", "", profileLabel(profile)));
+    const detail = [profile.professional_designation, profile.company_name]
+      .filter(Boolean).join(" · ");
+    if (detail) textWrap.appendChild(make("small", "", detail));
+    button.appendChild(textWrap);
+    const unread = unreadCounts.get(profile.user_id) || 0;
+    if (unread > 0) {
+      const badge = make("strong", "", unread > 99 ? "99+" : String(unread));
+      badge.style.cssText = "margin-left:auto;background:#b42318;color:white;border-radius:20px;padding:3px 8px;font-size:12px;";
+      badge.setAttribute("aria-label", unread + " unread messages");
+      button.appendChild(badge);
+    }
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  function setStatus(node, message, isError = false) {
+    if (!node) return;
+    node.textContent = message || "";
+    node.style.color = isError ? "#a61b1b" : "#486581";
+  }
+
+  // ==================== MESSAGES ====================
+  const msgPanel = messagesUI.panel;
+  const msgStatus = make("p", "disha-mm-status", "Loading accepted connections...");
+  msgPanel.appendChild(msgStatus);
+  const msgGrid = make("div", "disha-mm-grid");
+  const contactPanel = make("div", "disha-mm-panel");
+  contactPanel.appendChild(make("h4", "", "Your connections"));
+  const contactList = make("div");
+  contactPanel.appendChild(contactList);
+  const chatPanel = make("div", "disha-mm-panel");
+  const chatHeading = make("h4", "", "Select a connection to start messaging");
+  chatPanel.appendChild(chatHeading);
+  const chatWindow = make("div", "disha-mm-chat");
+  chatWindow.setAttribute("aria-live", "polite");
+  chatPanel.appendChild(chatWindow);
+  const messageForm = make("form");
+  const messageInput = make("textarea", "disha-mm-field");
+  messageInput.rows = 3;
+  messageInput.maxLength = 5000;
+  messageInput.placeholder = "Write a professional message (maximum 5,000 characters)...";
+  messageInput.required = true;
+  const sendButton = make("button", "disha-mm-button", "Send Message");
+  sendButton.type = "submit";
+  messageForm.append(messageInput, sendButton);
+  chatPanel.appendChild(messageForm);
+  const refreshMessagesButton = make("button", "disha-mm-button disha-mm-secondary", "Refresh Messages");
+  refreshMessagesButton.type = "button";
+  chatPanel.appendChild(refreshMessagesButton);
+  msgGrid.append(contactPanel, chatPanel);
+  msgPanel.appendChild(msgGrid);
+
+  async function loadConversations() {
+    setStatus(msgStatus, "Loading your accepted connections...");
+    contactList.replaceChildren();
+    try {
+      await loadAcceptedConnections();
+      unreadCounts = new Map();
+      if (signedInUser) {
+        const { data: unreadRows, error: unreadError } = await supabaseClient
+          .from("disha_messages")
+          .select("sender_id")
+          .eq("recipient_id", signedInUser.id)
+          .is("read_at", null)
+          .limit(1000);
+        if (unreadError) throw unreadError;
+        (unreadRows || []).forEach(row => {
+          unreadCounts.set(row.sender_id, (unreadCounts.get(row.sender_id) || 0) + 1);
+        });
+      }
+      if (!connections.length) {
+        setStatus(msgStatus, "You have no available accepted connections yet. Messages unlock after a connection is accepted.");
+        chatHeading.textContent = "No available conversations";
+        chatWindow.replaceChildren();
+        return;
+      }
+      setStatus(msgStatus, "You can message " + connections.length + " accepted connection(s).");
+      connections.forEach(profile => {
+        contactList.appendChild(makeProfileButton(profile, profile.user_id === activeConversationUserId, async () => {
+          activeConversationUserId = profile.user_id;
+          activeConversationProfile = profile;
+          await renderContactList();
+          await loadConversation();
+        }));
+      });
+      if (activeConversationUserId && !connections.some(p => p.user_id === activeConversationUserId)) {
+        activeConversationUserId = null;
+        activeConversationProfile = null;
+      }
+      if (!activeConversationUserId && connections.length) {
+        activeConversationUserId = connections[0].user_id;
+        activeConversationProfile = connections[0];
+        await renderContactList();
+      }
+      if (activeConversationUserId) await loadConversation();
+    } catch (error) {
+      console.error("Disha messages load error:", error);
+      setStatus(msgStatus, "Unable to load messages: " + error.message, true);
+    }
+  }
+
+  async function renderContactList() {
+    contactList.replaceChildren();
+    connections.forEach(profile => {
+      contactList.appendChild(makeProfileButton(profile, profile.user_id === activeConversationUserId, async () => {
+        activeConversationUserId = profile.user_id;
+        activeConversationProfile = profile;
+        await renderContactList();
+        await loadConversation();
+      }));
+    });
+  }
+
+  async function loadConversation() {
+    if (!activeConversationUserId) return;
+    try {
+      const user = await currentUser();
+      chatHeading.textContent = "Conversation with " + profileLabel(activeConversationProfile || {});
+      chatWindow.replaceChildren();
+      const { data, error } = await supabaseClient
+        .from("disha_messages")
+        .select("id,sender_id,recipient_id,message_text,created_at,read_at")
+        .or(
+          "and(sender_id.eq." + user.id + ",recipient_id.eq." + activeConversationUserId + ")," +
+          "and(sender_id.eq." + activeConversationUserId + ",recipient_id.eq." + user.id + ")"
+        )
+        .order("created_at", { ascending: true })
+        .limit(500);
+      if (error) throw error;
+
+      if (!data || !data.length) {
+        chatWindow.appendChild(make("p", "disha-mm-status", "No messages yet. Start a professional conversation."));
+      } else {
+        data.forEach(row => {
+          const mine = row.sender_id === user.id;
+          const bubble = make("div", "disha-mm-bubble " + (mine ? "disha-mm-mine" : "disha-mm-theirs"));
+          bubble.appendChild(make("div", "", row.message_text));
+          bubble.appendChild(make("div", "disha-mm-time", safeDate(row.created_at) + (mine && row.read_at ? " · Read" : "")));
+          chatWindow.appendChild(bubble);
+        });
+      }
+      chatWindow.scrollTop = chatWindow.scrollHeight;
+
+      const unreadIds = (data || [])
+        .filter(row => row.recipient_id === user.id && !row.read_at)
+        .map(row => row.id);
+      if (unreadIds.length) {
+        const { error: readError } = await supabaseClient
+          .from("disha_messages")
+          .update({ read_at: new Date().toISOString() })
+          .in("id", unreadIds)
+          .eq("recipient_id", user.id)
+          .is("read_at", null);
+        if (readError) console.warn("Could not update message read receipts:", readError.message);
+        else {
+          unreadCounts.delete(activeConversationUserId);
+          await renderContactList();
+        }
+      }
+    } catch (error) {
+      console.error("Disha conversation error:", error);
+      chatWindow.replaceChildren(make("p", "disha-mm-status", "Unable to load conversation: " + error.message));
+    }
+  }
+
+  messageForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const text = messageInput.value.trim();
+    if (!text || !activeConversationUserId) {
+      setStatus(msgStatus, "Select an accepted connection and enter a message.", true);
+      return;
+    }
+    if (text.length > 5000) {
+      setStatus(msgStatus, "Messages cannot exceed 5,000 characters.", true);
+      return;
+    }
+    sendButton.disabled = true;
+    sendButton.textContent = "Sending...";
+    try {
+      const user = await currentUser();
+      const { error } = await supabaseClient.from("disha_messages").insert({
+        sender_id: user.id,
+        recipient_id: activeConversationUserId,
+        message_text: text
+      });
+      if (error) throw error;
+      messageInput.value = "";
+      setStatus(msgStatus, "Message sent.");
+      await loadConversation();
+    } catch (error) {
+      console.error("Disha send message error:", error);
+      setStatus(msgStatus, "Message could not be sent: " + error.message, true);
+    } finally {
+      sendButton.disabled = false;
+      sendButton.textContent = "Send Message";
+    }
+  });
+
+  refreshMessagesButton.addEventListener("click", async () => {
+    await loadConversations();
+  });
+
+  // Refresh active conversation and contact list periodically while signed in.
+  if (messageRefreshTimer) window.clearInterval(messageRefreshTimer);
+  messageRefreshTimer = window.setInterval(async () => {
+    if (document.visibilityState === "visible" && views.messages?.style.display !== "none") {
+      try { await loadConversations(); } catch (_) {}
+    }
+  }, 15000);
+
+  // ==================== MEETINGS ====================
+  const meetingPanel = meetingsUI.panel;
+  const meetingStatus = make("p", "disha-mm-status", "Loading accepted connections...");
+  meetingPanel.appendChild(meetingStatus);
+
+  const requestPanel = make("div", "disha-mm-panel");
+  requestPanel.appendChild(make("h4", "", "Request a meeting"));
+  const meetingForm = make("form");
+  const recipientLabel = make("label", "disha-mm-label", "Choose an accepted connection");
+  const recipientSelect = make("select", "disha-mm-field");
+  recipientSelect.required = true;
+  recipientLabel.appendChild(recipientSelect);
+  const titleLabel = make("label", "disha-mm-label", "Meeting title *");
+  const titleInput = make("input", "disha-mm-field");
+  titleInput.type = "text";
+  titleInput.maxLength = 180;
+  titleInput.required = true;
+  titleInput.placeholder = "e.g. Business collaboration discussion";
+  titleLabel.appendChild(titleInput);
+  const agendaLabel = make("label", "disha-mm-label", "Agenda (optional)");
+  const agendaInput = make("textarea", "disha-mm-field");
+  agendaInput.rows = 3;
+  agendaInput.maxLength = 3000;
+  agendaInput.placeholder = "What would you like to discuss?";
+  agendaLabel.appendChild(agendaInput);
+  const typeLabel = make("label", "disha-mm-label", "Meeting type");
+  const typeSelect = make("select", "disha-mm-field");
+  [["online","Online"],["in_person","In person"],["phone","Phone call"],["other","Other"]].forEach(([value,label]) => {
+    const option = make("option", "", label);
+    option.value = value;
+    typeSelect.appendChild(option);
+  });
+  typeLabel.appendChild(typeSelect);
+  const dateLabel = make("label", "disha-mm-label", "Date and time (optional)");
+  const dateInput = make("input", "disha-mm-field");
+  dateInput.type = "datetime-local";
+  dateLabel.appendChild(dateInput);
+  const linkLabel = make("label", "disha-mm-label", "Online meeting link (optional; HTTPS link)");
+  const linkInput = make("input", "disha-mm-field");
+  linkInput.type = "url";
+  linkInput.placeholder = "https://meet.google.com/...";
+  linkLabel.appendChild(linkInput);
+  const durationLabel = make("label", "disha-mm-label", "Duration in minutes (5–480)");
+  const durationInput = make("input", "disha-mm-field");
+  durationInput.type = "number";
+  durationInput.min = "5";
+  durationInput.max = "480";
+  durationInput.step = "5";
+  durationInput.value = "30";
+  durationInput.required = true;
+  durationLabel.appendChild(durationInput);
+  const createMeetingButton = make("button", "disha-mm-button", "Send Meeting Request");
+  createMeetingButton.type = "submit";
+  meetingForm.append(recipientLabel, titleLabel, agendaLabel, typeLabel, dateLabel, linkLabel, durationLabel, createMeetingButton);
+  requestPanel.appendChild(meetingForm);
+  meetingPanel.appendChild(requestPanel);
+
+  const meetingsListPanel = make("div", "disha-mm-panel");
+  const meetingsListHeading = make("h4", "", "Meeting requests and history");
+  meetingsListPanel.appendChild(meetingsListHeading);
+  const refreshMeetingsButton = make("button", "disha-mm-button disha-mm-secondary", "Refresh Meetings");
+  refreshMeetingsButton.type = "button";
+  meetingsListPanel.appendChild(refreshMeetingsButton);
+  const meetingsList = make("div");
+  meetingsListPanel.appendChild(meetingsList);
+  meetingPanel.appendChild(meetingsListPanel);
+
+  async function populateMeetingRecipients() {
+    await loadAcceptedConnections();
+    recipientSelect.replaceChildren();
+    const placeholder = make("option", "", connections.length ? "Select a connection" : "No accepted connections available");
+    placeholder.value = "";
+    recipientSelect.appendChild(placeholder);
+    connections.forEach(profile => {
+      const option = make("option", "", profileLabel(profile));
+      option.value = profile.user_id;
+      recipientSelect.appendChild(option);
+    });
+    recipientSelect.disabled = !connections.length;
+    createMeetingButton.disabled = !connections.length;
+  }
+
+  async function loadMeetings() {
+    setStatus(meetingStatus, "Loading your meetings...");
+    meetingsList.replaceChildren();
+    try {
+      const user = await currentUser();
+      await populateMeetingRecipients();
+      const { data, error } = await supabaseClient
+        .from("disha_meetings")
+        .select("id,requester_id,recipient_id,meeting_title,meeting_agenda,meeting_type,scheduled_at,duration_minutes,meeting_link,status,created_at,updated_at")
+        .or("requester_id.eq." + user.id + ",recipient_id.eq." + user.id)
+        .order("created_at", { ascending: false })
+        .limit(200);
+      if (error) throw error;
+      if (!data || !data.length) {
+        meetingsList.appendChild(make("p", "disha-mm-status", "No meeting requests yet."));
+        setStatus(meetingStatus, connections.length
+          ? "You can request meetings with your accepted connections."
+          : "Accept a connection before requesting a meeting.");
+        return;
+      }
+
+      const profileById = new Map(connections.map(profile => [profile.user_id, profile]));
+      data.forEach(meeting => {
+        const isRequester = meeting.requester_id === user.id;
+        const otherId = isRequester ? meeting.recipient_id : meeting.requester_id;
+        const other = profileById.get(otherId);
+        const card = make("article", "disha-mm-card");
+        card.appendChild(make("h4", "", meeting.meeting_title));
+        card.appendChild(make("p", "", (isRequester ? "With: " : "Requested by: ") + (other ? profileLabel(other) : "Disha connection")));
+        card.appendChild(make("p", "", "Status: " + meeting.status.toUpperCase()));
+        card.appendChild(make("p", "", "Type: " + (meeting.meeting_type || "Not specified") + " · Duration: " + meeting.duration_minutes + " minutes"));
+        card.appendChild(make("p", "", "Scheduled: " + safeDate(meeting.scheduled_at)));
+        if (meeting.meeting_agenda) card.appendChild(make("p", "", "Agenda: " + meeting.meeting_agenda));
+        if (meeting.meeting_link) {
+          try {
+            const safeLink = new URL(meeting.meeting_link);
+            if (safeLink.protocol === "https:") {
+              const link = make("a", "", "Open online meeting");
+              link.href = safeLink.href;
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+              card.appendChild(link);
+            }
+          } catch (_) {}
+        }
+        const actions = make("div");
+        if (!isRequester && meeting.status === "pending") {
+          const accept = make("button", "disha-mm-button", "Accept");
+          accept.type = "button";
+          accept.addEventListener("click", () => updateMeetingStatus(meeting, "accepted", accept));
+          const decline = make("button", "disha-mm-button disha-mm-danger", "Decline");
+          decline.type = "button";
+          decline.addEventListener("click", () => updateMeetingStatus(meeting, "declined", decline));
+          actions.append(accept, decline);
+        }
+        if (isRequester && ["pending", "accepted"].includes(meeting.status)) {
+          const cancel = make("button", "disha-mm-button disha-mm-danger", "Cancel Meeting");
+          cancel.type = "button";
+          cancel.addEventListener("click", () => updateMeetingStatus(meeting, "cancelled", cancel));
+          actions.appendChild(cancel);
+        }
+        card.appendChild(actions);
+        meetingsList.appendChild(card);
+      });
+      setStatus(meetingStatus, "Showing " + data.length + " meeting request(s).");
+    } catch (error) {
+      console.error("Disha meetings load error:", error);
+      setStatus(meetingStatus, "Unable to load meetings: " + error.message, true);
+    }
+  }
+
+  async function updateMeetingStatus(meeting, newStatus, button) {
+    button.disabled = true;
+    const oldText = button.textContent;
+    button.textContent = "Updating...";
+    try {
+      const user = await currentUser();
+      let query = supabaseClient.from("disha_meetings").update({ status: newStatus }).eq("id", meeting.id);
+      if (newStatus === "accepted" || newStatus === "declined") {
+        query = query.eq("recipient_id", user.id).eq("status", "pending");
+      } else if (newStatus === "cancelled") {
+        query = query.eq("requester_id", user.id).in("status", ["pending", "accepted"]);
+      } else {
+        throw new Error("Unsupported meeting status change.");
+      }
+      const { data, error } = await query.select("id");
+      if (error) throw error;
+      if (!data || !data.length) throw new Error("No meeting was updated. It may already have changed.");
+      await loadMeetings();
+    } catch (error) {
+      console.error("Disha meeting update error:", error);
+      setStatus(meetingStatus, "Could not update meeting: " + error.message, true);
+      button.disabled = false;
+      button.textContent = oldText;
+    }
+  }
+
+  meetingForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const recipientId = recipientSelect.value;
+    const title = titleInput.value.trim();
+    const duration = Number(durationInput.value);
+    if (!recipientId || !connections.some(profile => profile.user_id === recipientId)) {
+      setStatus(meetingStatus, "Choose one of your accepted connections.", true);
+      return;
+    }
+    if (!title || title.length > 180) {
+      setStatus(meetingStatus, "Enter a meeting title (maximum 180 characters).", true);
+      return;
+    }
+    if (!Number.isInteger(duration) || duration < 5 || duration > 480) {
+      setStatus(meetingStatus, "Meeting duration must be between 5 and 480 minutes.", true);
+      return;
+    }
+    createMeetingButton.disabled = true;
+    createMeetingButton.textContent = "Sending request...";
+    try {
+      const user = await currentUser();
+      let meetingLink = linkInput.value.trim() || null;
+      if (meetingLink) {
+        let parsedLink;
+        try { parsedLink = new URL(meetingLink); } catch (_) { throw new Error("Enter a valid online meeting URL."); }
+        if (parsedLink.protocol !== "https:") throw new Error("Meeting links must begin with https://");
+        meetingLink = parsedLink.href;
+      }
+      const payload = {
+        requester_id: user.id,
+        recipient_id: recipientId,
+        meeting_title: title,
+        meeting_agenda: agendaInput.value.trim() || null,
+        meeting_type: typeSelect.value,
+        scheduled_at: dateInput.value ? new Date(dateInput.value).toISOString() : null,
+        duration_minutes: duration,
+        meeting_link: meetingLink
+      };
+      const { error } = await supabaseClient.from("disha_meetings").insert(payload);
+      if (error) throw error;
+      meetingForm.reset();
+      durationInput.value = "30";
+      linkInput.value = "";
+      setStatus(meetingStatus, "Meeting request sent successfully.");
+      await loadMeetings();
+    } catch (error) {
+      console.error("Disha meeting request error:", error);
+      setStatus(meetingStatus, "Meeting request could not be sent: " + error.message, true);
+    } finally {
+      createMeetingButton.disabled = !connections.length;
+      createMeetingButton.textContent = "Send Meeting Request";
+    }
+  });
+
+  refreshMeetingsButton.addEventListener("click", loadMeetings);
+
+  // Keep dynamically-added navigation compatible with saved-page restoration.
+  // No existing login, profile, discovery, connections or saved-lead code is replaced.
+  console.log("Disha Messaging and Meetings screens initialized.");
+})();
