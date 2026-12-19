@@ -2682,7 +2682,7 @@ async function blockDishaUser(otherUserId) {
       if (deleteAccountStatus) deleteAccountStatus.textContent = "Contacting secure deletion service...";
       try {
         const { data, error } = await supabaseClient.functions.invoke(
-          "disha-delete-account",
+          "smart-function",
           { body: { confirmation: "DELETE" } }
         );
         if (error) throw error;
